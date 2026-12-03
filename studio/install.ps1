@@ -18,7 +18,7 @@ param(
     [string]$InstallDir = "$env:LOCALAPPDATA\QuaverARStudio",
     [ValidateSet("auto", "nvidia", "amd", "cpu")]
     [string]$Hardware = "auto",
-    [string]$RepoUrl = "https://github.com/JackB-4/QuaverAR.git",
+    [string]$RepoZipUrl = "https://github.com/JackB-4/QuaverAR/archive/refs/heads/main.zip",
     [switch]$NoShortcut,
     [switch]$NoLaunch
 )
@@ -79,26 +79,30 @@ $env:HF_HOME            = "$CacheDir\hf"
 $env:TORCH_HOME         = "$CacheDir\torch"
 $env:PIP_CACHE_DIR      = "$CacheDir\pip"
 
-# Copy local source if running from repo, otherwise clone RepoUrl
+# Copy local source if running from repo, otherwise download release zip directly (no git required!)
 $LocalRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { "" }
 if ($LocalRoot -and (Test-Path (Join-Path $LocalRoot "studio\backend.py")) -and (Test-Path (Join-Path $LocalRoot "model\quaver_ar.py"))) {
     Write-Ok "Copying studio + inference modules from local checkout..."
-    foreach ($sub in @("studio", "model", "tools")) {
-        $src = Join-Path $LocalRoot $sub
-        $dst = Join-Path $AppDir $sub
-        if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
-        Copy-Item -Recurse -Force $src $dst
-    }
-    Copy-Item -Force (Join-Path $LocalRoot "generate.py") (Join-Path $AppDir "generate.py")
+    $SrcRoot = $LocalRoot
 } else {
-    Write-Ok "Cloning repository into $AppDir..."
-    if (Test-Path (Join-Path $AppDir ".git")) {
-        git -C $AppDir pull --ff-only
-    } else {
-        git clone --depth 1 $RepoUrl $AppDir
-    }
+    Write-Ok "Downloading QuaverAR Studio package from GitHub..."
+    $SrcZip = Join-Path $CacheDir "quaverar-src.zip"
+    $SrcTmp = Join-Path $CacheDir "quaverar-extract"
+    if (Test-Path $SrcTmp) { Remove-Item -Recurse -Force $SrcTmp }
+    Invoke-WebRequest -Uri $RepoZipUrl -OutFile $SrcZip -UseBasicParsing
+    Expand-Archive -Path $SrcZip -DestinationPath $SrcTmp -Force
+    $SrcRoot = (Get-ChildItem -Path $SrcTmp -Directory | Select-Object -First 1).FullName
 }
+
+foreach ($sub in @("studio", "model", "tools")) {
+    $src = Join-Path $SrcRoot $sub
+    $dst = Join-Path $AppDir $sub
+    if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
+    Copy-Item -Recurse -Force $src $dst
+}
+Copy-Item -Force (Join-Path $SrcRoot "generate.py") (Join-Path $AppDir "generate.py")
 Copy-Item -Force (Join-Path $AppDir "studio\uninstall.ps1") (Join-Path $InstallDir "uninstall.ps1")
+Remove-Item -Recurse -Force (Join-Path $CacheDir "quaverar-src.zip"), (Join-Path $CacheDir "quaverar-extract") -ErrorAction SilentlyContinue
 
 # 4. Create Isolated Virtual Environment
 Write-Step "Creating isolated Python virtual environment..."
