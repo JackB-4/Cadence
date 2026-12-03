@@ -33,28 +33,54 @@ CADENCE_HOME = Path(os.environ.get("CADENCE_HOME") or (PROJECT_ROOT / "outputs" 
 MODELS_DIR = CADENCE_HOME / "models"
 OUTPUTS_DIR = CADENCE_HOME / "generated"
 CACHE_DIR = CADENCE_HOME / "cache"
-for _d in (MODELS_DIR, OUTPUTS_DIR, CACHE_DIR):
+LOGS_DIR = CADENCE_HOME / "logs"
+for _d in (MODELS_DIR, OUTPUTS_DIR, CACHE_DIR, LOGS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
+LOG_FILE = LOGS_DIR / "cadence.log"
 
 _PORTABLE_BIN = CADENCE_HOME / "bin"
 if _PORTABLE_BIN.exists():
     os.environ["PATH"] = str(_PORTABLE_BIN) + os.pathsep + os.environ.get("PATH", "")
 
-import numpy as np
-import torch
 
-from model.ar_dataset import append_macro_audio_features
-from model.cadence import CadenceConfig, CadenceModel
-from tools.audio_features import detect_compute_device
-from tools.game_import import detect_installed_games, import_to_osu, import_to_quaver
-from tools.osu_export import write_osu_file, write_osz_archive
-from tools.qua_export import (
-    beat_times_s_to_slot_times_ms,
-    decode_tokens_to_hit_objects,
-    write_qp_archive,
-    write_qua_file,
-)
-import generate as gen_mod
+def _log_worker_crash(context: str, exc: BaseException) -> None:
+    tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    ts = time.strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(f"[{ts}] WORKER FATAL ({context}): {exc}\n{tb}\n")
+    except Exception:
+        pass
+    try:
+        sys.stdout.write(json.dumps({
+            "type": "error",
+            "message": f"{context}: {type(exc).__name__}: {exc}",
+            "trace": tb[-600:],
+        }, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+    except Exception:
+        pass
+
+
+try:
+    import numpy as np
+    import torch
+
+    from model.ar_dataset import append_macro_audio_features
+    from model.cadence import CadenceConfig, CadenceModel
+    from tools.audio_features import detect_compute_device
+    from tools.game_import import detect_installed_games, import_to_osu, import_to_quaver
+    from tools.osu_export import write_osu_file, write_osz_archive
+    from tools.qua_export import (
+        beat_times_s_to_slot_times_ms,
+        decode_tokens_to_hit_objects,
+        write_qp_archive,
+        write_qua_file,
+    )
+    import generate as gen_mod
+except BaseException as _imp_err:
+    _log_worker_crash("Startup import failed", _imp_err)
+    raise SystemExit(1)
 
 HF_REPO_ID = os.environ.get("CADENCE_HF_REPO", "JackertheHacker/Cadence")
 HF_FILENAME = os.environ.get("CADENCE_HF_FILE", "champion.pt")
@@ -455,12 +481,16 @@ class CadenceWorker:
 
 
 def main() -> None:
-    if "--prefetch-only" in sys.argv:
-        w = CadenceWorker("cpu")
-        p = w.ensure_model_file()
-        print(f"Model ready: {p}", flush=True)
-        return
-    CadenceWorker("auto").run_loop()
+    try:
+        if "--prefetch-only" in sys.argv:
+            w = CadenceWorker("cpu")
+            p = w.ensure_model_file()
+            print(f"Model ready: {p}", flush=True)
+            return
+        CadenceWorker("auto").run_loop()
+    except BaseException as exc:
+        _log_worker_crash("Worker main crash", exc)
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

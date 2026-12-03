@@ -1,91 +1,111 @@
-# Cadence — 4K Rhythm Map & Mapset Generator
+# Cadence
 
-**Cadence** is a `70.07M`-parameter Encoder–Decoder Autoregressive Event Transformer that generates complete 4-Key rhythm game beatmaps for **Quaver (`.qp` / `.qua`)** and **osu!mania 4K (`.osz` / `.osu`)** from raw audio and a scalar target difficulty (`1★–30★`), supporting both single charts and full 4-difficulty mapsets.
+[![HuggingFace Model](https://img.shields.io/badge/HuggingFace-JackertheHacker%2FCadence-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/JackertheHacker/Cadence)
+[![Platform](https://img.shields.io/badge/Windows-Native%20App-0078D6?logo=windows)](https://github.com/JackB-4/Cadence)
+[![Games](https://img.shields.io/badge/4K-Quaver%20%26%20osu!mania-F28FB1)](https://github.com/JackB-4/Cadence)
 
-> **Pretrained Weights (HuggingFace):** [`JackertheHacker/Cadence`](https://huggingface.co/JackertheHacker/Cadence) (`140.2 MB` `bfloat16` EMA checkpoint — downloaded automatically during install/startup).
+**Turn any song into a playable 4K rhythm game beatmap — locally on your PC.**
+
+Drop an audio file (or an existing `.qp` / `.osz`), pick a star difficulty or generate a full 4-difficulty mapset, and import it straight into **Quaver** or **osu!mania** in seconds.
+
+<p align="center">
+  <img src="docs/cadence_ui.png" alt="Cadence Native Dark-Mode Desktop App" width="840"/>
+</p>
 
 ---
 
-## Quick Start (Windows)
+## Features
 
-Paste this single command into PowerShell (no git or manual downloads required):
+- **Native Dark-Mode Desktop App** — Lightweight Windows app with zero web browser and zero background terminal windows.
+- **Single Map or Full 4-Diff Mapset** — Generate one target difficulty (`1★–30★`) or a complete `Easy / Normal / Hard / Insane` set in one click.
+- **Quaver & osu!mania 4K Ready** — Exports standard `.qp` and `.osz` packages with synced audio, or imports directly into installed **Quaver**, **osu!lazer**, and **osu!stable**.
+- **Fast & Local** — Auto-detects **NVIDIA CUDA**, **AMD GPU (DirectML)**, or **CPU**. Generates a full song in **~7 seconds** on an RTX 3070.
+- **100% Self-Contained** — Everything lives inside `%LOCALAPPDATA%\Cadence` (isolated environment + portable tools + cached model) and removes with zero trace.
+
+---
+
+## Install (Windows)
+
+Open **PowerShell** and run:
 
 ```powershell
 irm https://raw.githubusercontent.com/JackB-4/Cadence/main/studio/install.ps1 | iex
 ```
 
-Everything installs self-contained inside `%LOCALAPPDATA%\Cadence` (isolated Python venv, local HuggingFace model cache, portable `ffmpeg` if needed, Desktop & Start Menu shortcuts) with automatic hardware detection for **NVIDIA CUDA**, **AMD DirectML / ROCm**, and **Optimized CPU**.
+That sets up an isolated Python environment (using `uv` for fast parallel installs), installs PyTorch for your GPU/CPU, downloads the **Cadence (70M)** weights from [HuggingFace](https://huggingface.co/JackertheHacker/Cadence), creates Desktop & Start Menu shortcuts, and launches Cadence.
 
-### One-Click Uninstall (Zero Trace)
+### Uninstall
 
-Click **Uninstall Completely** inside the Cadence launcher, or run:
+Click **Uninstall** in the bottom-right corner of the app, or run:
 
 ```powershell
 & "$env:LOCALAPPDATA\Cadence\uninstall.ps1"
 ```
 
-### App Features
-- **100% Native Dark-Mode Desktop UI:** Built in native Windows PowerShell WPF (dark title bar, zero web browser, zero visible consoles or taskbar terminals).
-- **Drag-and-Drop Audio:** Supports MP3, WAV, OGG, FLAC, OPUS, M4A — or drop an existing `.qp` / `.osz` archive directly — with built-in audio preview.
-- **Single Map or Full 4-Difficulty Mapset:** Generate a single target difficulty (`1★–30★`) or a complete 4-tier spread (`Easy / Normal / Hard / Insane`) sharing one audio-encoding pass.
-- **Quaver & osu!mania Export + Direct Import:** Export playable `.qp` (Quaver) and `.osz` (osu!mania 4K) packages with shared MP3 audio, or click **Import to Quaver** / **Import to osu!** (auto-detects Quaver, osu!lazer, and osu!stable).
-
 ---
 
-## 1. End-to-End Pipeline
+## Command-Line Usage (Optional)
 
-![Cadence End-to-End Pipeline](docs/01_end_to_end_pipeline.png)
+If you clone the repo directly and want to generate maps from Python:
 
-1. **Beat Tracking & Beat Grid (`generate.py`):** `Beat This!` detects beats and downbeats. A linear regression grid fitter produces a steady `±0.005 BPM` grid or clean piecewise-constant segments on tempo changes, subdivided into **24 slots per beat** (covering 1/4, 1/6, 1/8, 1/12, 1/16, and 1/24 rhythms).
-2. **Audio Representation (`tools/audio_features.py`):** Extracts `768`-dim frozen `muscriptor-small` embeddings (`100 Hz`, 5.0s windows, 2.5s stride) concatenated with `16`-dim 48 kHz 8-band log-energy and positive spectral-flux onsets plus `6` multi-scale macro energy features (`790` dims total), interpolated onto the 24-slot grid once per song.
-3. **Autoregressive Event Decoding (`model/cadence.py`):** Generates alternating `(TIME_Δ, 4K_ACTION)` event tokens under exact 4-lane hold-state grammar constraints, Audio-CFG (`w = 1.5`), and a replayable sliding-window ring-KV CUDA Graph (`2.7 ms/step` on RTX 3070).
-4. **Candidate Ranking & Export (`tools/qua_export.py`, `tools/osu_export.py`):** Rolls out parallel candidates in one batched pass and selects the chart optimizing Quaver.API difficulty accuracy, pattern variety, song coverage, and onset energy alignment.
+```bash
+# Single 4K chart
+python generate.py --audio "path/to/song.mp3" --diff 15.0 --format both
 
----
-
-## 2. Model Architecture (`70.07M` Params)
-
-![Cadence Architecture Specification](docs/cadence_architecture_paper.png)
-
-| Component | Specification |
-|---|---|
-| **Fine Audio Stem** | `Linear(790→256)` + `SubBeat(24)` + `BarBeat(4)` + `Linear(log BPM)` → `2 × PureConvNeXt1D(d=256, k=7)` → `H_fine ∈ R^(B×L×256)` |
-| **Audio Encoder** | `Conv1d(256→512, k=8, s=6)` (`4` patches/beat) → `6 × AREncoderBlock(D=512, H=8, d_h=64, d_ff=1536)` with QK-RMSNorm, Half-Split RoPE, SwiGLU |
-| **Conditioning (`ARCondNet`)** | Difficulty-only (`diff_only=True`): 64-dim sinusoidal + 3 monotonic features (`67 → 512 → 512`) projecting to `c_in`, `c_mid`, `c_mod` (shared AdaLN/FiLM), and `out_film` |
-| **Decoder Input Fusion** | `TokEmb(357)` + `HoldEmb(16)` + `StepType(2)` + `SubBeat(24)` + `BarBeat(4)` + `PosProj(65→512)` + `c_in` + 5-point future fine-audio lookahead (`s + {0, 6, 12, 24, 48}`) |
-| **Event Decoder** | `10 × ARDecoderCrossBlock(D=512, H=8, d_ff=1536, cross_every=1)` with U-Net skips (`L0..4 → L5..9`), Layer-0 Value Residuals (`v₀`), and Per-Layer Shared AdaLN/FiLM |
-| **Attention Windows** | Sliding-window causal self-attention `W_self = 128` tokens (`O(128)` ring-KV); local audio-time cross-attention `W_cross = ±96` patches (±24 beats) with Cross-RoPE |
-| **Guidance & Vocab** | Shared-encoder Audio-CFG (`audio_drop_prob = 0.12`, inference `w = 1.5`); `V = 357` (`BOS`, `EOS`, `PAD`, `TIME_Δ ∈ [0..96]`, `SKIP₉₆`, `NOOP`, `256` 4K actions) |
-
----
-
-## 3. Training Methodology
-
-![Cadence Training Methodology](docs/03_training_methodology.png)
-
-- **Multi-Game 4K Corpus:** Trained on ranked 4-Key Quaver and osu!mania charts represented as lossless `(TIME_Δ, 4K_ACTION)` sequences with strict song-level train/validation splits, 50% horizontal lane mirror augmentation, and ±4 ms beat-grid timing jitter.
-- **1D Packed FlexAttention + Shared Song Encoding (`model/ar_dataset.py`):** Charts sharing a song beat-grid share a single encoder pass inside static-shape packs (`4,608` encoder patches / `10,752` decoder tokens), using sparse Triton `BlockMask` kernels for document isolation and windowed self/cross attention.
-- **Optimization (`train_ar.py`, `model/fast_muon.py`):** Fast Muon on 2D Transformer weight matrices + AdamW on embeddings/norms/heads, Fused Triton pre-head FiLM + CrossEntropy loss, and regional `torch.compile` (`~39.4k dec tok/s` at `6.3 GB` VRAM on a single RTX 3070).
-- **Two-Stage Curriculum:**
-  1. **Stage 1 Pretraining (`20,000` steps, ~200M tokens):** Full multi-game corpus with cosine LR decay, 0.999 EMA, audio dropout (`p = 0.12`), prefix action perturbation (`p = 0.12`), and decoder token-embedding dropout (`U(0, 0.25)`).
-  2. **Stage 2 Supervised Fine-Tuning (`1,000` steps):** High-craft Quaver charts (`3,538` diversity-filtered charts) at reduced learning rate to sharpen phrasing, difficulty accuracy, and long-note placement.
-
----
-
-## Repository Layout
-
+# Full 4-difficulty mapset (Easy / Normal / Hard / Insane)
+python generate.py --audio "path/to/song.mp3" --mapset --format both
 ```
-├── studio/                   # Standalone self-contained native Windows app
-│   ├── install.ps1           # One-command installer (NVIDIA CUDA / AMD GPU / CPU)
-│   ├── uninstall.ps1         # One-click zero-trace uninstaller
-│   ├── Cadence.ps1           # Native dark-mode PowerShell WPF desktop app
-│   ├── worker.py             # Silent pythonw JSON-lines inference worker + HF downloader
-│   └── requirements.txt      # Minimal PyPI inference dependencies
-├── model/                    # Cadence architecture, packed dataset, tokenizer, Muon
-├── tools/                    # Quaver (.qua/.qp) & osu!mania (.osu/.osz) exporters, game import, audio features
-├── docs/                     # Pipeline, paper-grade architecture, and training methodology diagrams
-├── generate.py               # Single-map & 4-difficulty mapset inference engine
-├── train_ar.py               # Two-stage packed FlexAttention Pretrain + SFT trainer
-├── dashboard.py              # Training monitor + validation testing dashboard
-└── dashboard_ui.html         # Training dashboard frontend
-```
+
+---
+
+## How Cadence Works, Architecture & Training
+
+Cadence is a **70M-parameter encoder–decoder Transformer** trained specifically for 4-key rhythm game charting.
+
+### Step-by-Step Pipeline
+
+1. **Find the Beat Grid** — A beat tracker (*Beat This!*) detects every beat, bar, and tempo change in the song and divides each beat into **24 musical subdivisions** (covering 1/4, 1/6, 1/8, 1/12, and 1/24 snaps cleanly).
+2. **Understand the Music Once** — Cadence combines pretrained music embeddings (*Muscriptor*) with 8-band loudness and onset-flux features, then runs a **6-layer bidirectional audio encoder** over the whole track so it understands verses, builds, and drops. This runs once per song and is reused across all generated difficulties.
+3. **Write Notes Step-by-Step** — A **10-layer autoregressive decoder** walks forward through the song, predicting alternating `[Time Jump, 4K Note/Hold Action]` events conditioned on the target star rating.
+4. **Pick the Best Chart** — Cadence generates a small batch of candidates in parallel and selects the chart that best matches the target difficulty and audio energy.
+
+### Model Architecture
+
+<p align="center">
+  <img src="docs/cadence_architecture_paper.png" alt="Cadence 70M Architecture Overview" width="920"/>
+</p>
+
+### Key Design Decisions
+
+- **Beat-Aligned Grid Instead of Raw Milliseconds** — Placing notes on a 24-slot-per-beat grid guarantees clean snapping to real musical subdivisions and makes BPM changes effortless.
+- **Sliding-Window Self-Attention (128 Tokens)** — Looking only at the last 128 chart events keeps hand flow natural while preventing the repetitive loops that happen when long-context Transformers over-attend to earlier bars. It also gives constant `O(1)` memory per step.
+- **Local Audio Cross-Attention (±24 Beats) + Fine Lookahead** — Each decoder layer reads nearby audio around the current beat, while a 5-point fine audio lookahead previews upcoming drum hits up to 2 beats ahead — just like a human mapper preparing a transition.
+- **Audio Classifier-Free Guidance (Audio-CFG, 1.5×)** — During training, audio is randomly dropped 12% of the time. At inference, boosting the difference between audio-conditioned and unconditional predictions makes note placement snap tighter to the music.
+- **Difficulty-Only Conditioning** — You only give Cadence a single star number (`1★–30★`). Instead of forcing manual style sliders, musical patterns and hold-note phrasing emerge naturally from the song itself.
+- **Built-In 4K Grammar Mask** — A lightweight state mask enforces legal hold-note transitions at every decoding step, making impossible overlaps or broken long notes mathematically impossible.
+
+### Training Overview
+
+Cadence was trained in **two simple stages** on 4K Quaver beatmaps (with random lane mirroring / permutation augmentation for balanced left- and right-hand patterns):
+
+1. **Stage 1 — Broad Pretraining (~14,000 charts):** Learns general rhythm alignment, note density scaling across `1★–30★`, and full-song structure on full-length songs.
+2. **Stage 2 — Quality Fine-Tuning (Ranked charts only):** Fine-tuned on high-quality ranked 4K maps with a gentle learning rate and EMA weight averaging to sharpen musical phrasing, hand balance, and playability.
+
+### Headline Results (Held-Out Unseen Songs)
+
+| Metric | Cadence (70M) | Human Reference |
+| :--- | :---: | :---: |
+| **Audio Onset F1 (±30 ms)** | **80.1% – 89.7%** | — |
+| **Difficulty Accuracy (MAE, `1★–30★`)** | **0.39★** | — |
+| **Late-Song Pattern Variety (Q4 Diversity)** | **0.67** | 0.66 |
+| **Audio Energy Sync (Density–Loudness)** | **+0.62** | +0.60 |
+| **Left / Right Hand Bias** | **0.29%** | ~0% |
+| **Full-Song Speed (RTX 3070)** | **~7.3s** | — |
+
+Full model weights and cross-model benchmarks are hosted on HuggingFace: **[JackertheHacker/Cadence](https://huggingface.co/JackertheHacker/Cadence)**.
+
+---
+
+## License
+
+MIT License.

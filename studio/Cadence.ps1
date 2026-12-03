@@ -1,15 +1,24 @@
 # Cadence -- Native Dark-Mode PowerShell WPF Desktop App (Zero Web Browser, Zero Console)
 param(
-    [string]$InstallDir = ""
+    [string]$InstallDir = "",
+    [int]$AutoCloseSeconds = 0,
+    [string]$SnapshotPath = ""
 )
 
 $ErrorActionPreference = "SilentlyContinue"
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
-# Native Win32 helpers: dark title/DWM rounded corners + hide any host console immediately
+# Native Win32 + C# Worker Host:
+#   - Dark DWM title bar / Windows 11 rounded corners + console hide
+#   - Pure C# Process stdout/stderr reader (NEVER invokes PowerShell scriptblocks on threadpool threads!)
 Add-Type @"
 using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
+
 public static class CadenceWin32 {
     [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
     [DllImport("user32.dll")]   public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -24,6 +33,94 @@ public static class CadenceWin32 {
         DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
         int round = 2; // DWMWCP_ROUND on Windows 11
         DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
+    }
+}
+
+public sealed class CadenceWorkerHost {
+    public readonly ConcurrentQueue<string> OutQueue = new ConcurrentQueue<string>();
+    public readonly ConcurrentQueue<string> ErrQueue = new ConcurrentQueue<string>();
+    private Process _proc;
+    private string _logPath;
+    private readonly object _logLock = new object();
+
+    public bool IsRunning {
+        get { return _proc != null && !_proc.HasExited; }
+    }
+    public int ExitCode {
+        get { return (_proc != null && _proc.HasExited) ? _proc.ExitCode : -1; }
+    }
+
+    public void Log(string line) {
+        if (string.IsNullOrEmpty(_logPath)) return;
+        try {
+            lock (_logLock) {
+                File.AppendAllText(_logPath, "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + line + Environment.NewLine, Encoding.UTF8);
+            }
+        } catch {}
+    }
+
+    public void Start(string exePath, string args, string workDir, string cadenceHome, string logPath) {
+        _logPath = logPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(logPath));
+        Log("Starting worker: " + exePath + " " + args);
+
+        var psi = new ProcessStartInfo {
+            FileName = exePath,
+            Arguments = args,
+            WorkingDirectory = workDir,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+        psi.EnvironmentVariables["CADENCE_HOME"] = cadenceHome;
+        psi.EnvironmentVariables["HF_HOME"] = Path.Combine(cadenceHome, "cache", "hf");
+        psi.EnvironmentVariables["TORCH_HOME"] = Path.Combine(cadenceHome, "cache", "torch");
+        psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+        psi.EnvironmentVariables["PYTHONUNBUFFERED"] = "1";
+
+        _proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+        _proc.OutputDataReceived += (s, e) => {
+            if (!string.IsNullOrEmpty(e.Data)) {
+                OutQueue.Enqueue(e.Data);
+                Log("OUT: " + e.Data);
+            }
+        };
+        _proc.ErrorDataReceived += (s, e) => {
+            if (!string.IsNullOrEmpty(e.Data)) {
+                ErrQueue.Enqueue(e.Data);
+                Log("ERR: " + e.Data);
+            }
+        };
+        _proc.Exited += (s, e) => {
+            Log("Worker exited with code " + _proc.ExitCode);
+        };
+        _proc.Start();
+        _proc.BeginOutputReadLine();
+        _proc.BeginErrorReadLine();
+    }
+
+    public void SendLine(string json) {
+        if (_proc != null && !_proc.HasExited) {
+            Log("IN: " + json);
+            _proc.StandardInput.WriteLine(json);
+            _proc.StandardInput.Flush();
+        }
+    }
+
+    public void Stop() {
+        try {
+            if (_proc != null && !_proc.HasExited) {
+                try { SendLine("{\"cmd\":\"quit\"}"); } catch {}
+                if (!_proc.WaitForExit(400)) {
+                    _proc.Kill();
+                }
+            }
+        } catch {}
     }
 }
 "@
@@ -55,13 +152,24 @@ if (-not (Test-Path $VenvPyw)) {
 }
 $CadenceHome  = if (Test-Path (Join-Path $InstallDir "venv")) { $InstallDir } else { Join-Path $AppDir "outputs\studio_data" }
 $OutputsDir   = Join-Path $CadenceHome "generated"
+$LogsDir      = Join-Path $CadenceHome "logs"
+$LogFile      = Join-Path $LogsDir "cadence.log"
+New-Item -ItemType Directory -Force -Path $LogsDir, $OutputsDir | Out-Null
 $UninstallPs1 = Join-Path $AppDir "studio\uninstall.ps1"
 if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uninstall.ps1" }
+
+function Write-CadenceLog([string]$msg) {
+    try {
+        $ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+        [IO.File]::AppendAllText($LogFile, "[$ts] UI: $msg`r`n", [Text.Encoding]::UTF8)
+    } catch {}
+}
+Write-CadenceLog "=== Launching Cadence UI (InstallDir=$InstallDir, AppDir=$AppDir, Py=$VenvPyw) ==="
 
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Cadence" Width="540" Height="866" MinWidth="500" MinHeight="840"
+        Title="Cadence" Width="920" Height="566" MinWidth="880" MinHeight="550"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanMinimize"
         Background="#0F0F14" Foreground="#F4F4F8" FontFamily="Segoe UI"
         AllowDrop="True">
@@ -104,9 +212,9 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
     <!-- Primary Rose Button -->
     <Style x:Key="RoseBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#140B10"/>
-      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontSize" Value="13.5"/>
       <Setter Property="FontWeight" Value="Bold"/>
-      <Setter Property="Padding" Value="16,11"/>
+      <Setter Property="Padding" Value="14,10"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -139,8 +247,8 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
       <Setter Property="Foreground" Value="#E8E4EC"/>
       <Setter Property="BorderBrush" Value="#362A34"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="12,8"/>
-      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="FontSize" Value="12"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
@@ -170,16 +278,16 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
       <Setter Property="Foreground" Value="#B9B0C0"/>
       <Setter Property="BorderBrush" Value="#322833"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="10,4"/>
-      <Setter Property="Margin" Value="0,0,6,0"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Padding" Value="8,4"/>
+      <Setter Property="Margin" Value="0,0,5,0"/>
+      <Setter Property="FontSize" Value="11"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="11" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -195,8 +303,8 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
 
     <!-- Segmented Toggle Pill Button -->
     <Style x:Key="SegBtn" TargetType="Button">
-      <Setter Property="Padding" Value="11,5"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="FontSize" Value="11"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -239,7 +347,7 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
 
     <!-- Sleek Dark Rose Slider -->
     <Style x:Key="RoseSlider" TargetType="Slider">
-      <Setter Property="Height" Value="24"/>
+      <Setter Property="Height" Value="22"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Slider">
@@ -265,7 +373,7 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
                   </RepeatButton>
                 </Track.IncreaseRepeatButton>
                 <Track.Thumb>
-                  <Thumb Width="18" Height="18" Cursor="Hand">
+                  <Thumb Width="17" Height="17" Cursor="Hand">
                     <Thumb.Template>
                       <ControlTemplate TargetType="Thumb">
                         <Ellipse Fill="#F28FB1" Stroke="#140B10" StrokeThickness="2"/>
@@ -291,7 +399,7 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
       </Grid.RowDefinitions>
 
       <!-- Custom Dark Title Bar -->
-      <Border x:Name="TitleBar" Grid.Row="0" Background="#14131A" BorderBrush="#261F28" BorderThickness="0,0,0,1" CornerRadius="10,10,0,0" Padding="14,0,8,0">
+      <Border x:Name="TitleBar" Grid.Row="0" Background="#14131A" BorderBrush="#261F28" BorderThickness="0,0,0,1" CornerRadius="10,10,0,0" Padding="15,0,8,0">
         <Grid>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Border Width="22" Height="22" CornerRadius="6" Background="#F28FB1" Margin="0,0,9,0">
@@ -307,59 +415,77 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
         </Grid>
       </Border>
 
-      <!-- Main Surface (No Ugly Scrollbar; Everything Fits Cleanly) -->
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Padding="15,12,15,10">
-        <StackPanel>
+      <!-- Main Horizontal 2-Column Surface -->
+      <Grid Grid.Row="1" Margin="14,13,14,13">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="408"/>
+          <ColumnDefinition Width="12"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-          <!-- STEP 1 CARD: ADD A SONG -->
-          <Border Background="#15141B" BorderBrush="#462D3B" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,10">
-            <StackPanel>
-              <Grid Margin="0,0,0,10">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                  <Border Width="24" Height="24" CornerRadius="7" Background="#F28FB1" Margin="0,0,10,0">
-                    <TextBlock Text="1" FontSize="13" FontWeight="Bold" Foreground="#140B10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <TextBlock Text="Add a song" FontSize="15.5" FontWeight="Bold" Foreground="#F7F5FA" VerticalAlignment="Center"/>
-                </StackPanel>
-                <Button x:Name="BtnPreview" Content="&#x25B6; Preview" Style="{StaticResource ChipBtn}" HorizontalAlignment="Right" Visibility="Collapsed"/>
-              </Grid>
+        <!-- LEFT COLUMN: STEP 1 CARD (ADD A SONG) -->
+        <Border Grid.Column="0" Background="#15141B" BorderBrush="#462D3B" BorderThickness="1" CornerRadius="14" Padding="14">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-              <!-- Dashed Drop Zone -->
-              <Grid x:Name="DropZone" Height="156" Cursor="Hand" AllowDrop="True" Margin="0,0,0,10">
-                <Border x:Name="DropBg" Background="#22141D" CornerRadius="12"/>
-                <Rectangle x:Name="DropDash" RadiusX="12" RadiusY="12" Stroke="#9E5E79" StrokeThickness="1.2" StrokeDashArray="4 3" IsHitTestVisible="False"/>
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="14,0">
-                  <Border Width="42" Height="42" CornerRadius="11" Background="#471F33" HorizontalAlignment="Center" Margin="0,0,0,11">
-                    <TextBlock x:Name="DropIcon" Text="&#x2191;" FontSize="20" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <TextBlock x:Name="DropTitle" Text="Drop a song, or click to choose" FontSize="15" FontWeight="Bold" Foreground="#F7F5FA" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="430"/>
-                  <TextBlock x:Name="DropSub" Text="MP3  &#xB7;  M4A  &#xB7;  FLAC  &#xB7;  OGG  &#xB7;  WAV  &#xB7;  OPUS  &#xB7;  .qp / .osz" FontFamily="Consolas" FontSize="11" Foreground="#9E94A6" TextAlignment="Center" Margin="0,6,0,0"/>
-                </StackPanel>
-              </Grid>
+            <Grid Grid.Row="0" Margin="0,0,0,11">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="24" Height="24" CornerRadius="7" Background="#F28FB1" Margin="0,0,10,0">
+                  <TextBlock Text="1" FontSize="13" FontWeight="Bold" Foreground="#140B10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="Add a song" FontSize="15.5" FontWeight="Bold" Foreground="#F7F5FA" VerticalAlignment="Center"/>
+              </StackPanel>
+              <Button x:Name="BtnPreview" Content="&#x25B6; Preview" Style="{StaticResource ChipBtn}" Margin="0" HorizontalAlignment="Right" Visibility="Collapsed"/>
+            </Grid>
 
-              <!-- Optional Song Title & Artist -->
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="10"/>
-                  <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0">
-                  <TextBlock Text="Song title (optional)" FontSize="10.5" FontWeight="SemiBold" Foreground="#9B94A6" Margin="2,0,0,3"/>
-                  <TextBox x:Name="InTitle" Style="{StaticResource DarkInput}" Tag="taken from the file name"/>
-                </StackPanel>
-                <StackPanel Grid.Column="2">
-                  <TextBlock Text="Song artist (optional)" FontSize="10.5" FontWeight="SemiBold" Foreground="#9B94A6" Margin="2,0,0,3"/>
-                  <TextBox x:Name="InArtist" Style="{StaticResource DarkInput}" Tag="the singer or band"/>
-                </StackPanel>
-              </Grid>
-            </StackPanel>
-          </Border>
+            <!-- Big Spacious Dashed Drop Zone -->
+            <Grid x:Name="DropZone" Grid.Row="1" Cursor="Hand" AllowDrop="True" Margin="0,0,0,12">
+              <Border x:Name="DropBg" Background="#22141D" CornerRadius="12"/>
+              <Rectangle x:Name="DropDash" RadiusX="12" RadiusY="12" Stroke="#9E5E79" StrokeThickness="1.25" StrokeDashArray="4 3" IsHitTestVisible="False"/>
+              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16,0">
+                <Border Width="48" Height="48" CornerRadius="12" Background="#471F33" HorizontalAlignment="Center" Margin="0,0,0,14">
+                  <TextBlock x:Name="DropIcon" Text="&#x2191;" FontSize="22" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock x:Name="DropTitle" Text="Drop a song, or click to choose" FontSize="15.5" FontWeight="Bold" Foreground="#F7F5FA" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="340"/>
+                <TextBlock x:Name="DropSub" Text="MP3  &#xB7;  M4A  &#xB7;  FLAC  &#xB7;  OGG  &#xB7;  WAV  &#xB7;  .qp / .osz" FontFamily="Consolas" FontSize="11" Foreground="#9E94A6" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="340" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Grid>
+
+            <!-- Compact Song Title & Artist -->
+            <Grid Grid.Row="2">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="9"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0">
+                <TextBlock Text="Song title (optional)" FontSize="10.5" FontWeight="SemiBold" Foreground="#9B94A6" Margin="2,0,0,3"/>
+                <TextBox x:Name="InTitle" Style="{StaticResource DarkInput}" Tag="taken from file name"/>
+              </StackPanel>
+              <StackPanel Grid.Column="2">
+                <TextBlock Text="Song artist (optional)" FontSize="10.5" FontWeight="SemiBold" Foreground="#9B94A6" Margin="2,0,0,3"/>
+                <TextBox x:Name="InArtist" Style="{StaticResource DarkInput}" Tag="the singer or band"/>
+              </StackPanel>
+            </Grid>
+          </Grid>
+        </Border>
+
+        <!-- RIGHT COLUMN: STEP 2 (DIFFICULTY + GENERATE + PROGRESS) & STEP 3 (EXPORT + IMPORT) -->
+        <Grid Grid.Column="2">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="11"/>
+            <RowDefinition Height="*"/>
+          </Grid.RowDefinitions>
 
           <!-- STEP 2 CARD: DIFFICULTY & MODE -->
-          <Border Background="#15141B" BorderBrush="#382834" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,10">
+          <Border Grid.Row="0" Background="#15141B" BorderBrush="#382834" BorderThickness="1" CornerRadius="14" Padding="14">
             <StackPanel>
-              <Grid Margin="0,0,0,10">
+              <Grid Margin="0,0,0,9">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                   <Border Width="24" Height="24" CornerRadius="7" Background="#F28FB1" Margin="0,0,10,0">
                     <TextBlock Text="2" FontSize="13" FontWeight="Bold" Foreground="#140B10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -378,68 +504,68 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
 
               <!-- Single Map Difficulty Pane -->
               <StackPanel x:Name="PaneSingle">
-                <Grid Margin="0,0,0,4">
-                  <TextBlock Text="Target difficulty" FontSize="12" Foreground="#9C95A8" VerticalAlignment="Bottom" HorizontalAlignment="Left"/>
-                  <TextBlock x:Name="TxtDiffVal" Text="15.0 &#x2605;" FontFamily="Consolas" FontSize="21" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Right"/>
+                <Grid Margin="0,0,0,2">
+                  <TextBlock Text="Target difficulty" FontSize="11.5" Foreground="#9C95A8" VerticalAlignment="Bottom" HorizontalAlignment="Left"/>
+                  <TextBlock x:Name="TxtDiffVal" Text="15.0 &#x2605;" FontFamily="Consolas" FontSize="20" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Right"/>
                 </Grid>
-                <Slider x:Name="SliderDiff" Minimum="1" Maximum="30" Value="15" TickFrequency="0.5" IsSnapToTickEnabled="True" Style="{StaticResource RoseSlider}" Margin="0,2,0,9"/>
+                <Slider x:Name="SliderDiff" Minimum="1" Maximum="30" Value="15" TickFrequency="0.5" IsSnapToTickEnabled="True" Style="{StaticResource RoseSlider}" Margin="0,1,0,7"/>
                 <StackPanel Orientation="Horizontal">
                   <Button x:Name="Pre6"  Content="6&#x2605; Chill"  Style="{StaticResource ChipBtn}"/>
                   <Button x:Name="Pre11" Content="11&#x2605; Normal" Style="{StaticResource ChipBtn}"/>
                   <Button x:Name="Pre15" Content="15&#x2605; Hard"   Style="{StaticResource ChipBtn}"/>
                   <Button x:Name="Pre20" Content="20&#x2605; Insane" Style="{StaticResource ChipBtn}"/>
-                  <Button x:Name="Pre25" Content="25&#x2605; Expert" Style="{StaticResource ChipBtn}"/>
+                  <Button x:Name="Pre25" Content="25&#x2605; Expert" Style="{StaticResource ChipBtn}" Margin="0"/>
                 </StackPanel>
               </StackPanel>
 
               <!-- 4-Diff Mapset Pane -->
               <StackPanel x:Name="PaneMapset" Visibility="Collapsed">
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
                   <Button x:Name="SpCasual"   Content="Casual (4/8/12/16)"    Style="{StaticResource ChipBtn}"/>
                   <Button x:Name="SpStandard" Content="Standard (6/11/16/22)" Style="{StaticResource ChipBtn}"/>
-                  <Button x:Name="SpPro"      Content="Pro (12/17/22/27)"     Style="{StaticResource ChipBtn}"/>
+                  <Button x:Name="SpPro"      Content="Pro (12/17/22/27)"     Style="{StaticResource ChipBtn}" Margin="0"/>
                 </StackPanel>
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="7"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="7"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="7"/>
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
                   <StackPanel Grid.Column="0">
-                    <TextBlock Text="Easy &#x2605;" FontSize="11" Foreground="#9C95A8" Margin="2,0,0,4"/>
+                    <TextBlock Text="Easy &#x2605;" FontSize="10.5" Foreground="#9C95A8" Margin="2,0,0,3"/>
                     <TextBox x:Name="Ms0" Text="6" Style="{StaticResource DarkInput}" HorizontalContentAlignment="Center"/>
                   </StackPanel>
                   <StackPanel Grid.Column="2">
-                    <TextBlock Text="Normal &#x2605;" FontSize="11" Foreground="#9C95A8" Margin="2,0,0,4"/>
+                    <TextBlock Text="Normal &#x2605;" FontSize="10.5" Foreground="#9C95A8" Margin="2,0,0,3"/>
                     <TextBox x:Name="Ms1" Text="11" Style="{StaticResource DarkInput}" HorizontalContentAlignment="Center"/>
                   </StackPanel>
                   <StackPanel Grid.Column="4">
-                    <TextBlock Text="Hard &#x2605;" FontSize="11" Foreground="#9C95A8" Margin="2,0,0,4"/>
+                    <TextBlock Text="Hard &#x2605;" FontSize="10.5" Foreground="#9C95A8" Margin="2,0,0,3"/>
                     <TextBox x:Name="Ms2" Text="16" Style="{StaticResource DarkInput}" HorizontalContentAlignment="Center"/>
                   </StackPanel>
                   <StackPanel Grid.Column="6">
-                    <TextBlock Text="Insane &#x2605;" FontSize="11" Foreground="#9C95A8" Margin="2,0,0,4"/>
+                    <TextBlock Text="Insane &#x2605;" FontSize="10.5" Foreground="#9C95A8" Margin="2,0,0,3"/>
                     <TextBox x:Name="Ms3" Text="22" Style="{StaticResource DarkInput}" HorizontalContentAlignment="Center"/>
                   </StackPanel>
                 </Grid>
               </StackPanel>
 
               <!-- Primary Generate Button -->
-              <Button x:Name="BtnGenerate" Content="Generate 4K Map" Style="{StaticResource RoseBtn}" Margin="0,12,0,0"/>
+              <Button x:Name="BtnGenerate" Content="Generate 4K Map" Style="{StaticResource RoseBtn}" Margin="0,11,0,0"/>
 
               <!-- Clean Embedded Loading / Progress Bar Area -->
-              <Border x:Name="ProgCard" Background="#100F15" BorderBrush="#2D2430" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,10,0,0">
+              <Border x:Name="ProgCard" Background="#100F15" BorderBrush="#2D2430" BorderThickness="1" CornerRadius="10" Padding="11,8" Margin="0,9,0,0">
                 <StackPanel>
-                  <Grid Margin="0,0,0,6">
-                    <TextBlock x:Name="TxtProgStage" Text="Initializing engine..." FontSize="12.5" FontWeight="SemiBold" Foreground="#ECE8F2" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" MaxWidth="340"/>
-                    <TextBlock x:Name="TxtProgRight" Text="" FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Right"/>
+                  <Grid Margin="0,0,0,5">
+                    <TextBlock x:Name="TxtProgStage" Text="Initializing engine..." FontSize="12" FontWeight="SemiBold" Foreground="#ECE8F2" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" MaxWidth="290"/>
+                    <TextBlock x:Name="TxtProgRight" Text="" FontFamily="Consolas" FontSize="11.5" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Right"/>
                   </Grid>
-                  <Border Height="7" CornerRadius="4" Background="#251E28" ClipToBounds="True">
-                    <Border x:Name="ProgBarFill" HorizontalAlignment="Left" Width="0" CornerRadius="4">
+                  <Border Height="6" CornerRadius="3" Background="#251E28" ClipToBounds="True">
+                    <Border x:Name="ProgBarFill" HorizontalAlignment="Left" Width="0" CornerRadius="3">
                       <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                           <GradientStop Color="#E26D96" Offset="0"/>
@@ -448,16 +574,22 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
                       </Border.Background>
                     </Border>
                   </Border>
-                  <TextBlock x:Name="TxtProgDetail" Text="Starting Cadence AI worker..." FontSize="11" Foreground="#898194" Margin="0,5,0,0" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="TxtProgDetail" Text="Starting Cadence AI worker..." FontSize="10.5" Foreground="#898194" Margin="0,4,0,0" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </Border>
             </StackPanel>
           </Border>
 
           <!-- STEP 3 CARD: EXPORT & DIRECT IMPORT -->
-          <Border Background="#15141B" BorderBrush="#382834" BorderThickness="1" CornerRadius="14" Padding="14">
-            <StackPanel>
-              <Grid Margin="0,0,0,8">
+          <Border Grid.Row="2" Background="#15141B" BorderBrush="#382834" BorderThickness="1" CornerRadius="14" Padding="14">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+
+              <Grid Grid.Row="0" Margin="0,0,0,6">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                   <Border Width="24" Height="24" CornerRadius="7" Background="#F28FB1" Margin="0,0,10,0">
                     <TextBlock Text="3" FontSize="13" FontWeight="Bold" Foreground="#140B10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -467,12 +599,12 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
                 <TextBlock x:Name="TxtResultBadge" Text="Generate a map first" FontFamily="Consolas" FontSize="11" Foreground="#7A7385" HorizontalAlignment="Right" VerticalAlignment="Center"/>
               </Grid>
 
-              <TextBlock x:Name="TxtResultSummary" Text="Exports playable Quaver (.qp) and osu!mania 4K (.osz) packages with synced audio." FontSize="11.5" Foreground="#9B93A6" TextWrapping="Wrap" Margin="0,0,0,10"/>
+              <TextBlock x:Name="TxtResultSummary" Grid.Row="1" Text="Exports playable Quaver (.qp) and osu!mania 4K (.osz) packages with synced audio." FontSize="11" Foreground="#9B93A6" TextTrimming="CharacterEllipsis" Margin="0,0,0,10"/>
 
-              <Grid>
+              <Grid Grid.Row="2" VerticalAlignment="Center">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="8"/>
+                  <RowDefinition Height="7"/>
                   <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
@@ -486,22 +618,22 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
                 <Button x:Name="BtnExpQp"     Grid.Row="2" Grid.Column="0" Content="Export .qp (Quaver)" Style="{StaticResource GhostBtn}" IsEnabled="False"/>
                 <Button x:Name="BtnExpOsz"    Grid.Row="2" Grid.Column="2" Content="Export .osz (osu!mania)" Style="{StaticResource GhostBtn}" IsEnabled="False"/>
               </Grid>
-            </StackPanel>
+            </Grid>
           </Border>
-
-        </StackPanel>
-      </ScrollViewer>
+        </Grid>
+      </Grid>
 
       <!-- Dark Footer Bar -->
-      <Border Grid.Row="2" Background="#14131A" BorderBrush="#261F28" BorderThickness="0,1,0,0" CornerRadius="0,0,10,10" Padding="14,0">
+      <Border Grid.Row="2" Background="#14131A" BorderBrush="#261F28" BorderThickness="0,1,0,0" CornerRadius="0,0,10,10" Padding="15,0">
         <Grid>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Ellipse x:Name="DotStatus" Width="7" Height="7" Fill="#F28FB1" Margin="0,0,7,0"/>
-            <TextBlock x:Name="TxtHwFoot" Text="Detecting GPU..." FontSize="11" Foreground="#968FA3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="310"/>
+            <TextBlock x:Name="TxtHwFoot" Text="Detecting GPU..." FontSize="11" Foreground="#968FA3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="560"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <Button x:Name="BtnOpenDir" Content="Maps Folder" Padding="8,3" FontSize="11" Margin="0,0,6,0" Style="{StaticResource ChipBtn}"/>
-            <Button x:Name="BtnUninstall" Content="Uninstall" Padding="8,3" FontSize="11" Background="#251319" Foreground="#F39AAA" BorderBrush="#5C2434" Style="{StaticResource ChipBtn}"/>
+            <Button x:Name="BtnLogs" Content="Log" Padding="9,3" FontSize="11" Margin="0,0,6,0" Style="{StaticResource ChipBtn}"/>
+            <Button x:Name="BtnOpenDir" Content="Maps" Padding="9,3" FontSize="11" Margin="0,0,6,0" Style="{StaticResource ChipBtn}"/>
+            <Button x:Name="BtnUninstall" Content="Uninstall" Padding="9,3" FontSize="11" Margin="0" Background="#251319" Foreground="#F39AAA" BorderBrush="#5C2434" Style="{StaticResource ChipBtn}"/>
           </StackPanel>
         </Grid>
       </Border>
@@ -510,6 +642,7 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
 </Window>
 "@
 
+$bc = New-Object System.Windows.Media.BrushConverter
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $window = [Windows.Markup.XamlReader]::Load($reader)
 
@@ -555,8 +688,19 @@ $BtnExpQp         = $window.FindName("BtnExpQp")
 $BtnExpOsz        = $window.FindName("BtnExpOsz")
 $DotStatus        = $window.FindName("DotStatus")
 $TxtHwFoot        = $window.FindName("TxtHwFoot")
+$BtnLogs          = $window.FindName("BtnLogs")
 $BtnOpenDir       = $window.FindName("BtnOpenDir")
 $BtnUninstall     = $window.FindName("BtnUninstall")
+
+# Global UI crash & exception catcher (never silently exits!)
+$window.Dispatcher.add_UnhandledException({
+    param($s, $ev)
+    Write-CadenceLog "UNHANDLED UI EXCEPTION: $($ev.Exception.ToString())"
+    $TxtProgStage.Text  = "UI Error (logged)"
+    $TxtProgDetail.Text = "$($ev.Exception.Message) - click Log for details"
+    $DotStatus.Fill     = $bc.ConvertFromString("#F87171")
+    $ev.Handled = $true
+})
 
 # Title bar drag & window controls
 $TitleBar.Add_MouseLeftButtonDown({ $window.DragMove() })
@@ -574,14 +718,38 @@ $script:GenStartTime  = $null
 $script:LastPct       = 0.0
 $script:AudioPlayer   = New-Object System.Windows.Media.MediaPlayer
 $script:IsPlaying     = $false
-$script:WorkerProc    = $null
-$script:MsgQueue      = New-Object "System.Collections.Concurrent.ConcurrentQueue[string]"
+$script:WorkerHost    = New-Object CadenceWorkerHost
+$script:WorkerDied    = $false
+$script:LastErrLine   = ""
+$script:StartTime     = [DateTime]::UtcNow
+$script:SnapshotSaved = $false
 
 function Set-ProgressBar([double]$pct) {
     $clamped = [math]::Max(0.0, [math]::Min(100.0, $pct))
     $parent = $ProgBarFill.Parent
-    $fullW = if ($parent -and $parent.ActualWidth -gt 10) { $parent.ActualWidth } else { 448.0 }
+    $fullW = if ($parent -and $parent.ActualWidth -gt 10) { $parent.ActualWidth } else { 398.0 }
     $ProgBarFill.Width = ($fullW * $clamped / 100.0)
+}
+
+function Save-WindowSnapshot([string]$outPath) {
+    try {
+        $window.UpdateLayout()
+        $w = [int][math]::Ceiling($window.ActualWidth)
+        $h = [int][math]::Ceiling($window.ActualHeight)
+        if ($w -le 0 -or $h -le 0) { return }
+        $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap ($w * 2), ($h * 2), 192, 192, ([System.Windows.Media.PixelFormats]::Pbgra32)
+        $rtb.Render($window)
+        $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+        $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
+        $dir = Split-Path -Parent $outPath
+        if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+        $fs = [IO.File]::Create($outPath)
+        $enc.Save($fs)
+        $fs.Close()
+        Write-CadenceLog "Saved snapshot to $outPath"
+    } catch {
+        Write-CadenceLog "Snapshot error: $($_.Exception.ToString())"
+    }
 }
 
 function Stop-AudioPreview {
@@ -602,7 +770,7 @@ function Set-SelectedSong([string]$path) {
     $mb = [math]::Round($fi.Length / 1MB, 2)
     $DropSub.Text = "$mb MB  ·  Ready to generate (drop or click to replace)"
     $DropIcon.Text = [char]0x2713
-    $DropDash.Stroke = [Windows.Media.BrushConverter]::new().ConvertFromString("#F28FB1")
+    $DropDash.Stroke = $bc.ConvertFromString("#F28FB1")
     $ext = $fi.Extension.ToLower()
     if ($ext -in @(".mp3", ".wav", ".m4a", ".wma")) {
         $BtnPreview.Visibility = "Visible"
@@ -635,7 +803,6 @@ $DropZone.Add_MouseLeftButtonUp({
     }
 })
 
-$bc = New-Object System.Windows.Media.BrushConverter
 $DropZone.Add_DragEnter({
     param($s, $e)
     if ($e.Data.GetDataPresent([Windows.DataFormats]::FileDrop)) {
@@ -694,47 +861,42 @@ $window.FindName("SpCasual").Add_Click({   $Ms0.Text="4";  $Ms1.Text="8";  $Ms2.
 $window.FindName("SpStandard").Add_Click({ $Ms0.Text="6";  $Ms1.Text="11"; $Ms2.Text="16"; $Ms3.Text="22" })
 $window.FindName("SpPro").Add_Click({      $Ms0.Text="12"; $Ms1.Text="17"; $Ms2.Text="22"; $Ms3.Text="27" })
 
-# Silent Python Worker Management (ZERO console window, ZERO taskbar entry)
+# Silent Python Worker Management via native C# CadenceWorkerHost (ZERO console, ZERO PS threadpool crash!)
 function Send-WorkerJson([hashtable]$obj) {
-    if ($script:WorkerProc -and -not $script:WorkerProc.HasExited) {
-        $json = ($obj | ConvertTo-Json -Compress -Depth 6)
-        $script:WorkerProc.StandardInput.WriteLine($json)
-        $script:WorkerProc.StandardInput.Flush()
+    try {
+        if ($script:WorkerHost -and $script:WorkerHost.IsRunning) {
+            $json = ($obj | ConvertTo-Json -Compress -Depth 6)
+            $script:WorkerHost.SendLine($json)
+        } else {
+            Write-CadenceLog "Attempted send while worker not running"
+            $TxtProgStage.Text  = "Worker not running"
+            $TxtProgDetail.Text = "Restarting engine..."
+            Start-SilentWorker
+        }
+    } catch {
+        Write-CadenceLog "Send-WorkerJson error: $_"
+        $TxtProgStage.Text  = "Communication error"
+        $TxtProgDetail.Text = "$_"
     }
 }
 
 function Start-SilentWorker {
+    $script:WorkerDied = $false
     if (-not $VenvPyw -or -not (Test-Path $WorkerPy)) {
-        $TxtProgStage.Text = "Python worker not found"
-        $TxtProgDetail.Text = "Verify Cadence installation."
+        Write-CadenceLog "Missing worker or python: py=$VenvPyw worker=$WorkerPy"
+        $TxtProgStage.Text  = "Python worker not found"
+        $TxtProgDetail.Text = "Missing $WorkerPy or Python runtime (click Log)"
+        $DotStatus.Fill     = $bc.ConvertFromString("#F87171")
         return
     }
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $VenvPyw
-    $psi.Arguments = "-u `"$WorkerPy`""
-    $psi.WorkingDirectory = $AppDir
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-    $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
-    $psi.RedirectStandardInput  = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError  = $true
-    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
-    $psi.EnvironmentVariables["CADENCE_HOME"] = $CadenceHome
-    $psi.EnvironmentVariables["HF_HOME"]      = Join-Path $CadenceHome "cache\hf"
-    $psi.EnvironmentVariables["TORCH_HOME"]   = Join-Path $CadenceHome "cache\torch"
-    $psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8"
-
-    $proc = New-Object System.Diagnostics.Process
-    $proc.StartInfo = $psi
-    $queueRef = $script:MsgQueue
-    $proc.add_OutputDataReceived({
-        param($sender, $ev)
-        if ($ev.Data) { $queueRef.Enqueue($ev.Data) }
-    })
-    $proc.Start() | Out-Null
-    $proc.BeginOutputReadLine()
-    $script:WorkerProc = $proc
+    try {
+        $script:WorkerHost.Start($VenvPyw, "-u `"$WorkerPy`"", $AppDir, $CadenceHome, $LogFile)
+    } catch {
+        Write-CadenceLog "Worker start exception: $($_.Exception.ToString())"
+        $TxtProgStage.Text  = "Failed to start engine"
+        $TxtProgDetail.Text = "$($_.Exception.Message) (click Log)"
+        $DotStatus.Fill     = $bc.ConvertFromString("#F87171")
+    }
 }
 
 function Parse-DiffSafe([string]$s, [double]$fallback) {
@@ -824,6 +986,11 @@ $BtnExpOsz.Add_Click({
     }
 })
 
+$BtnLogs.Add_Click({
+    if (-not (Test-Path $LogFile)) { Write-CadenceLog "Log opened by user" }
+    Start-Process "notepad.exe" $LogFile
+})
+
 $BtnOpenDir.Add_Click({
     New-Item -ItemType Directory -Force -Path $OutputsDir | Out-Null
     Start-Process "explorer.exe" $OutputsDir
@@ -836,9 +1003,7 @@ $BtnUninstall.Add_Click({
     )
     if ($ans -eq "Yes") {
         Stop-AudioPreview
-        if ($script:WorkerProc -and -not $script:WorkerProc.HasExited) {
-            try { $script:WorkerProc.Kill() } catch {}
-        }
+        if ($script:WorkerHost) { $script:WorkerHost.Stop() }
         if (Test-Path $UninstallPs1) {
             $vbs = Join-Path $InstallDir "Cadence.vbs"
             if (Test-Path $vbs) {
@@ -851,103 +1016,138 @@ $BtnUninstall.Add_Click({
     }
 })
 
-# 80ms UI message pump (keeps WPF silky smooth, never freezes)
+# 80ms UI message pump (reads pure C# ConcurrentQueues -- 100% thread-safe in PS 5.1 & 7!)
 $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(80)
 $timer.Add_Tick({
-    # Live smooth timer & gentle monotonic progress creep during generation
-    if ($script:IsGenerating -and $script:GenStartTime) {
-        $el = ([DateTime]::UtcNow - $script:GenStartTime).TotalSeconds
-        if ($script:LastPct -lt 95.0) { $script:LastPct = [math]::Min(95.0, $script:LastPct + 0.05) }
-        Set-ProgressBar $script:LastPct
-        $TxtProgRight.Text = ("{0}%  {1:F1}s" -f [math]::Round($script:LastPct), $el)
-    }
+    try {
+        # Drain stderr lines for diagnostics
+        $errLine = $null
+        while ($script:WorkerHost.ErrQueue.TryDequeue([ref]$errLine)) {
+            $script:LastErrLine = $errLine
+        }
 
-    $line = $null
-    while ($script:MsgQueue.TryDequeue([ref]$line)) {
-        try { $m = $line | ConvertFrom-Json } catch { continue }
-        switch ($m.type) {
-            "ready" {
-                $script:WorkerReady = $true
-                if ($m.hardware -and $m.hardware.label) { $TxtHwFoot.Text = $m.hardware.label }
-                $DotStatus.Fill = $bc.ConvertFromString("#34D399")
-                if ($m.games) {
-                    if ($m.games.quaver.installed) { $BtnImpQuaver.Content = "Import to Quaver " + [char]0x2713 }
-                    if ($m.games.osu.installed) {
-                        $v = if ($m.games.osu.variant) { $m.games.osu.variant } else { "osu!" }
-                        $BtnImpOsu.Content = "Import to $v " + [char]0x2713
+        # Detect unexpected worker exit and display clear diagnostic instead of hanging
+        if (-not $script:WorkerHost.IsRunning -and -not $script:WorkerDied) {
+            $script:WorkerDied = $true
+            $script:IsGenerating = $false
+            $BtnGenerate.IsEnabled = $true
+            $BtnGenerate.Content = if ($script:GenMode -eq "mapset") { "Generate 4-Diff Mapset" } else { "Generate 4K Map" }
+            $DotStatus.Fill = $bc.ConvertFromString("#F87171")
+            $TxtHwFoot.Text = "Engine stopped (exit $($script:WorkerHost.ExitCode))"
+            $TxtProgStage.Text = "Engine exited unexpectedly"
+            $TxtProgDetail.Text = if ($script:LastErrLine) { "$($script:LastErrLine) (click Log)" } else { "Click Log to inspect cadence.log" }
+        }
+
+        if ($script:IsGenerating -and $script:GenStartTime) {
+            $el = ([DateTime]::UtcNow - $script:GenStartTime).TotalSeconds
+            if ($script:LastPct -lt 95.0) { $script:LastPct = [math]::Min(95.0, $script:LastPct + 0.05) }
+            Set-ProgressBar $script:LastPct
+            $TxtProgRight.Text = ("{0}%  {1:F1}s" -f [math]::Round($script:LastPct), $el)
+        }
+
+        $line = $null
+        while ($script:WorkerHost.OutQueue.TryDequeue([ref]$line)) {
+            try { $m = $line | ConvertFrom-Json } catch { continue }
+            switch ($m.type) {
+                "ready" {
+                    $script:WorkerReady = $true
+                    if ($m.hardware -and $m.hardware.label) { $TxtHwFoot.Text = $m.hardware.label }
+                    $DotStatus.Fill = $bc.ConvertFromString("#34D399")
+                    if ($m.games) {
+                        if ($m.games.quaver.installed) { $BtnImpQuaver.Content = "Import to Quaver " + [char]0x2713 }
+                        if ($m.games.osu.installed) {
+                            $v = if ($m.games.osu.variant) { $m.games.osu.variant } else { "osu!" }
+                            $BtnImpOsu.Content = "Import to $v " + [char]0x2713
+                        }
                     }
                 }
-            }
-            "model_status" {
-                if ($m.status -eq "downloading") {
-                    $TxtProgStage.Text  = "Downloading Cadence 70M from HuggingFace..."
-                    $TxtProgDetail.Text = $m.detail
-                    $TxtProgRight.Text  = ("{0}%" -f [math]::Round([double]$m.pct))
-                    Set-ProgressBar ([double]$m.pct)
-                } elseif ($m.status -eq "ready") {
-                    $script:ModelReady = $true
-                    if (-not $script:IsGenerating) {
-                        $TxtProgStage.Text  = "Ready"
-                        $TxtProgDetail.Text = "Cadence 70M loaded · drop a song and click Generate"
-                        $TxtProgRight.Text  = ""
-                        Set-ProgressBar 0
+                "model_status" {
+                    if ($m.status -eq "downloading") {
+                        $TxtProgStage.Text  = "Downloading Cadence 70M from HuggingFace..."
+                        $TxtProgDetail.Text = $m.detail
+                        $TxtProgRight.Text  = ("{0}%" -f [math]::Round([double]$m.pct))
+                        Set-ProgressBar ([double]$m.pct)
+                    } elseif ($m.status -eq "ready") {
+                        $script:ModelReady = $true
+                        if (-not $script:IsGenerating) {
+                            $TxtProgStage.Text  = "Ready"
+                            $TxtProgDetail.Text = "Cadence 70M loaded - drop a song and click Generate"
+                            $TxtProgRight.Text  = ""
+                            Set-ProgressBar 0
+                        }
+                    } elseif ($m.status -eq "error") {
+                        $TxtProgStage.Text  = "Model download failed"
+                        $TxtProgDetail.Text = "$($m.detail) (click Log)"
+                        $DotStatus.Fill     = $bc.ConvertFromString("#F87171")
                     }
-                } elseif ($m.status -eq "error") {
-                    $TxtProgStage.Text  = "Model download failed"
-                    $TxtProgDetail.Text = $m.detail
                 }
-            }
-            "progress" {
-                $p = [double]$m.pct
-                if ($p -gt $script:LastPct) { $script:LastPct = $p }
-                Set-ProgressBar $script:LastPct
-                if ($m.stage)  { $TxtProgStage.Text  = $m.stage }
-                if ($m.detail) { $TxtProgDetail.Text = $m.detail }
-                if ($script:GenStartTime) {
-                    $el = ([DateTime]::UtcNow - $script:GenStartTime).TotalSeconds
-                    $TxtProgRight.Text = ("{0}%  {1:F1}s" -f [math]::Round($script:LastPct), $el)
+                "progress" {
+                    $p = [double]$m.pct
+                    if ($p -gt $script:LastPct) { $script:LastPct = $p }
+                    Set-ProgressBar $script:LastPct
+                    if ($m.stage)  { $TxtProgStage.Text  = $m.stage }
+                    if ($m.detail) { $TxtProgDetail.Text = $m.detail }
+                    if ($script:GenStartTime) {
+                        $el = ([DateTime]::UtcNow - $script:GenStartTime).TotalSeconds
+                        $TxtProgRight.Text = ("{0}%  {1:F1}s" -f [math]::Round($script:LastPct), $el)
+                    }
                 }
-            }
-            "result" {
-                $script:IsGenerating = $false
-                $script:LastResult   = $m.data
-                $BtnGenerate.IsEnabled = $true
-                $BtnGenerate.Content = if ($script:GenMode -eq "mapset") { "Generate 4-Diff Mapset" } else { "Generate 4K Map" }
-                Set-ProgressBar 100.0
-                $TxtProgStage.Text  = if ($m.data.mode -eq "mapset") { "4-Difficulty Mapset Ready!" } else { "4K Map Ready!" }
-                $TxtProgRight.Text  = ("100%  {0}s" -f $m.data.elapsed_s)
-                $TxtProgDetail.Text = "$($m.data.artist) - $($m.data.title) · $($m.data.bpm) BPM"
+                "result" {
+                    $script:IsGenerating = $false
+                    $script:LastResult   = $m.data
+                    $BtnGenerate.IsEnabled = $true
+                    $BtnGenerate.Content = if ($script:GenMode -eq "mapset") { "Generate 4-Diff Mapset" } else { "Generate 4K Map" }
+                    Set-ProgressBar 100.0
+                    $TxtProgStage.Text  = if ($m.data.mode -eq "mapset") { "4-Difficulty Mapset Ready!" } else { "4K Map Ready!" }
+                    $TxtProgRight.Text  = ("100%  {0}s" -f $m.data.elapsed_s)
+                    $TxtProgDetail.Text = "$($m.data.artist) - $($m.data.title) - $($m.data.bpm) BPM"
 
-                $BtnImpQuaver.IsEnabled = $true
-                $BtnImpOsu.IsEnabled    = $true
-                $BtnExpQp.IsEnabled     = $true
-                $BtnExpOsz.IsEnabled    = $true
+                    $BtnImpQuaver.IsEnabled = $true
+                    $BtnImpOsu.IsEnabled    = $true
+                    $BtnExpQp.IsEnabled     = $true
+                    $BtnExpOsz.IsEnabled    = $true
 
-                if ($m.data.mode -eq "mapset" -and $m.data.tiers) {
-                    $parts = @()
-                    foreach ($t in $m.data.tiers) { $parts += "$($t.name) $($t.actual_diff)" + [char]0x2605 }
-                    $TxtResultBadge.Text = "4 Diffs Ready"
-                    $TxtResultBadge.Foreground = $bc.ConvertFromString("#34D399")
-                    $TxtResultSummary.Text = ($parts -join "  ·  ") + "  ·  $($m.data.bpm) BPM"
-                } else {
-                    $TxtResultBadge.Text = ("{0}" -f $m.data.actual_diff) + [char]0x2605 + " Ready"
-                    $TxtResultBadge.Foreground = $bc.ConvertFromString("#34D399")
-                    $TxtResultSummary.Text = "Measured $($m.data.actual_diff)" + [char]0x2605 + " (target $($m.data.target_diff)" + [char]0x2605 + ")  ·  $($m.data.notes) notes  ·  $($m.data.ln_pct)% LN  ·  $($m.data.bpm) BPM"
+                    if ($m.data.mode -eq "mapset" -and $m.data.tiers) {
+                        $parts = @()
+                        foreach ($t in $m.data.tiers) { $parts += "$($t.name) $($t.actual_diff)" + [char]0x2605 }
+                        $TxtResultBadge.Text = "4 Diffs Ready"
+                        $TxtResultBadge.Foreground = $bc.ConvertFromString("#34D399")
+                        $TxtResultSummary.Text = ($parts -join "  |  ") + "  |  $($m.data.bpm) BPM"
+                    } else {
+                        $TxtResultBadge.Text = ("{0}" -f $m.data.actual_diff) + [char]0x2605 + " Ready"
+                        $TxtResultBadge.Foreground = $bc.ConvertFromString("#34D399")
+                        $TxtResultSummary.Text = "Measured $($m.data.actual_diff)" + [char]0x2605 + " (target $($m.data.target_diff)" + [char]0x2605 + ")  |  $($m.data.notes) notes  |  $($m.data.ln_pct)% LN  |  $($m.data.bpm) BPM"
+                    }
                 }
-            }
-            "import_result" {
-                $TxtProgDetail.Text = $m.message
-                if ($m.ok) { $TxtProgStage.Text = "Imported!" }
-            }
-            "error" {
-                $script:IsGenerating = $false
-                $BtnGenerate.IsEnabled = $true
-                $BtnGenerate.Content = if ($script:GenMode -eq "mapset") { "Generate 4-Diff Mapset" } else { "Generate 4K Map" }
-                $TxtProgStage.Text  = "Error"
-                $TxtProgDetail.Text = $m.message
+                "import_result" {
+                    $TxtProgDetail.Text = $m.message
+                    if ($m.ok) { $TxtProgStage.Text = "Imported!" }
+                }
+                "error" {
+                    $script:IsGenerating = $false
+                    $BtnGenerate.IsEnabled = $true
+                    $BtnGenerate.Content = if ($script:GenMode -eq "mapset") { "Generate 4-Diff Mapset" } else { "Generate 4K Map" }
+                    $TxtProgStage.Text  = "Error (click Log)"
+                    $TxtProgDetail.Text = $m.message
+                    Write-CadenceLog "WORKER ERROR: $($m.message) $($m.trace)"
+                }
             }
         }
+
+        if ($SnapshotPath -and -not $script:SnapshotSaved -and $script:WorkerReady -and $script:ModelReady) {
+            $script:SnapshotSaved = $true
+            Save-WindowSnapshot $SnapshotPath
+        }
+        if ($AutoCloseSeconds -gt 0 -and (([DateTime]::UtcNow - $script:StartTime).TotalSeconds -ge $AutoCloseSeconds)) {
+            if ($SnapshotPath -and -not $script:SnapshotSaved) {
+                $script:SnapshotSaved = $true
+                Save-WindowSnapshot $SnapshotPath
+            }
+            $window.Close()
+        }
+    } catch {
+        Write-CadenceLog "Timer tick error: $($_.Exception.ToString())"
     }
 })
 
@@ -955,11 +1155,8 @@ $timer.Add_Tick({
 $window.Add_Closed({
     $timer.Stop()
     Stop-AudioPreview
-    if ($script:WorkerProc -and -not $script:WorkerProc.HasExited) {
-        try { Send-WorkerJson @{ cmd = "quit" } } catch {}
-        Start-Sleep -Milliseconds 150
-        try { if (-not $script:WorkerProc.HasExited) { $script:WorkerProc.Kill() } } catch {}
-    }
+    if ($script:WorkerHost) { $script:WorkerHost.Stop() }
+    Write-CadenceLog "=== Cadence closed cleanly ==="
 })
 
 $window.Add_ContentRendered({
@@ -967,4 +1164,9 @@ $window.Add_ContentRendered({
     $timer.Start()
 })
 
-$window.ShowDialog() | Out-Null
+try {
+    $window.ShowDialog() | Out-Null
+} catch {
+    Write-CadenceLog "FATAL ShowDialog exception: $($_.Exception.ToString())"
+    [System.Windows.MessageBox]::Show("Cadence encountered an error:`n$($_.Exception.Message)`n`nSee log: $LogFile", "Cadence Error", "OK", "Error") | Out-Null
+}
