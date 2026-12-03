@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Cadence — Clean Dark PowerShell WPF Launcher & Self-Contained Manager.
 .DESCRIPTION

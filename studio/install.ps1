@@ -1,4 +1,4 @@
-﻿# Cadence -- One-command self-contained Windows installer
+# Cadence -- One-command self-contained Windows installer
 # Usage: irm https://raw.githubusercontent.com/JackB-4/Cadence/main/studio/install.ps1 | iex
 $ErrorActionPreference = "Stop"
 
