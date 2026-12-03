@@ -57,7 +57,14 @@ This stops any background engine, removes shortcuts, and deletes the entire `%LO
 
 ## 2. `QuaverAR v8` Model Architecture (`70.07M` Params)
 
+![QuaverAR v8 Paper Architecture Specification](docs/quaver_ar_v8_architecture_paper.png)
+
+<details>
+<summary>High-Level Visual Summary</summary>
+
 ![QuaverAR v8 Architecture](docs/02_quaver_ar_v8_architecture.png)
+
+</details>
 
 Earlier autoregressive models (`v7.1`) started songs strongly in Q1 but frequently degraded in Q2–Q4 — locking into repeating patterns (e.g. `1-2-3-4` or `12-34`), drifting off-beat on longer tracks, or dropping notes mid-song. **`QuaverAR v8`** solves all three structurally:
 
