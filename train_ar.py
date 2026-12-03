@@ -1,4 +1,4 @@
-"""High-Throughput Training Script for QuaverAR v7-Turbo (41.8M Encoder-Decoder AR Transformer).
+"""High-Throughput Training Script for Cadence v7-Turbo (41.8M Encoder-Decoder AR Transformer).
 
 Hardware & Algorithmic Stack (RTX 3070 8 GB, ~58-64k tok/s, ~1.2h full Pretrain + SFT):
   - Zero-padding 1D FlexAttention sequence packing with Multi-Difficulty Shared Song Encoding
@@ -37,13 +37,13 @@ from model.ar_dataset import (
     CUDAPrefetcher,
     PackedSongBatchSampler,
     PackedSongGroupDataset,
-    QuaverARDataset,
+    CadenceDataset,
     ThreadedPackedLoader,
     collate_ar_batch,
 )
 from model.ar_tokenizer import PAD_ID, decode_ar_events_to_grid
 from model.fast_muon import FastBatchedMuon, FastEMA
-from model.quaver_ar import QuaverAR, QuaverARConfig
+from model.quaver_ar import Cadence, CadenceConfig
 from tools.qua_export import (
     beat_times_s_to_slot_times_ms,
     decode_tokens_to_hit_objects,
@@ -67,7 +67,7 @@ def write_pipeline_status(run_dir: Path, payload: dict[str, Any]) -> None:
 
 
 def clean_state_dict(model: torch.nn.Module) -> dict[str, torch.Tensor]:
-    """Return un-prefixed state_dict safe for loading into compiled or eager QuaverAR."""
+    """Return un-prefixed state_dict safe for loading into compiled or eager Cadence."""
     return {k.replace("_orig_mod.", ""): v for k, v in model.state_dict().items()}
 
 
@@ -155,7 +155,7 @@ def _compute_chart_anti_collapse_metrics(
 
 @torch.inference_mode()
 def evaluate_ar_validation(
-    ema_model: QuaverAR,
+    ema_model: Cadence,
     val_batches_cpu: list[dict[str, Any]],
     gen_songs_cpu: list[dict[str, Any]],
     device: torch.device,
@@ -319,7 +319,7 @@ def evaluate_ar_validation(
 
 
 def build_optimizers(
-    model: QuaverAR,
+    model: Cadence,
     *,
     muon_lr: float,
     muon_wd: float,
@@ -354,10 +354,10 @@ def run_stage(
     *,
     stage_name: str,  # "pretrain" | "sft"
     args: argparse.Namespace,
-    model: QuaverAR,
-    ema_model: QuaverAR,
+    model: Cadence,
+    ema_model: Cadence,
     fast_ema: FastEMA,
-    cfg: QuaverARConfig,
+    cfg: CadenceConfig,
     train_ds: PackedSongGroupDataset,
     val_batches_cpu: list[dict[str, Any]],
     gen_songs_cpu: list[dict[str, Any]],
@@ -430,7 +430,7 @@ def run_stage(
         print(f"[{stage_name.upper()}] Resumed at step {step}/{max_steps} (best_val={best_val_loss:.4f})", flush=True)
 
     if args.compile_mode == "regional" and not getattr(model, "_packed_compiled", False):
-        print(f"[{stage_name.upper()}] Compiling QuaverAR v7-Turbo with static-shape regional Triton compile...", flush=True)
+        print(f"[{stage_name.upper()}] Compiling Cadence v7-Turbo with static-shape regional Triton compile...", flush=True)
         model.compile_for_packed_training(dynamic=False)
 
     est_tok_step = int(sampler.max_dec_tokens * 0.93 * grad_accum)
@@ -656,7 +656,7 @@ def run_stage(
                     status_state[f"best_{stage_name}_val_loss"] = round(best_val_loss, 4)
 
                 payload = {
-                    "arch": "quaver_ar",
+                    "arch": "cadence",
                     "stage": stage_name,
                     "step": step,
                     "global_step": gstep,
@@ -694,7 +694,7 @@ def run_stage(
                 fast_ema.update(step, ema_d, force=True)
                 print(f"\n[DASHBOARD] Graceful save-and-stop at {stage_name} step {step}. Saving latest.pt...", flush=True)
                 torch.save({
-                    "arch": "quaver_ar",
+                    "arch": "cadence",
                     "stage": stage_name,
                     "step": step,
                     "global_step": gstep,
@@ -767,7 +767,7 @@ def run_training(args: argparse.Namespace) -> None:
         sft_train_ids = clean_sft
 
     # Pre-build validation batches + 6 gen eval songs ONCE in CPU RAM (0 MB permanent VRAM, 0 val disk I/O!)
-    val_ds = QuaverARDataset(
+    val_ds = CadenceDataset(
         blob, val_ids, quality_by_id, events_by_id, is_train=False,
         max_beats=args.max_beats, max_events=args.max_events, lru_cache_size=32,
     )
@@ -797,17 +797,17 @@ def run_training(args: argparse.Namespace) -> None:
         })
     del val_ds, val_sampler
 
-    valid_cfg_fields = set(QuaverARConfig.__dataclass_fields__.keys())
+    valid_cfg_fields = set(CadenceConfig.__dataclass_fields__.keys())
     resume_ckpt = None
     init_ckpt = None
     if args.resume:
         resume_ckpt = torch.load(args.resume, map_location="cpu", weights_only=False)
-        cfg = QuaverARConfig(**{k: v for k, v in resume_ckpt["cfg"].items() if k in valid_cfg_fields})
+        cfg = CadenceConfig(**{k: v for k, v in resume_ckpt["cfg"].items() if k in valid_cfg_fields})
     elif args.init_from:
         init_ckpt = torch.load(args.init_from, map_location="cpu", weights_only=False)
-        cfg = QuaverARConfig(**{k: v for k, v in init_ckpt["cfg"].items() if k in valid_cfg_fields})
+        cfg = CadenceConfig(**{k: v for k, v in init_ckpt["cfg"].items() if k in valid_cfg_fields})
     else:
-        cfg = QuaverARConfig(
+        cfg = CadenceConfig(
             d_model=args.d_model,
             d_fine=args.d_fine,
             n_enc_layers=args.n_enc_layers,
@@ -835,7 +835,7 @@ def run_training(args: argparse.Namespace) -> None:
             checkpoint_every=args.checkpoint_every,
         )
 
-    model = QuaverAR(cfg).to(device)
+    model = CadenceModel(cfg).to(device)
     if resume_ckpt is not None:
         model.load_state_dict(resume_ckpt["model"])
     elif init_ckpt is not None:
@@ -853,7 +853,7 @@ def run_training(args: argparse.Namespace) -> None:
 
     tot_p, nm, na = model.count_parameters()
     print(
-        f"QuaverAR v8: {tot_p/1e6:.2f}M params (Muon: {nm/1e6:.2f}M, AdamW: {na/1e6:.2f}M) | "
+        f"Cadence v8: {tot_p/1e6:.2f}M params (Muon: {nm/1e6:.2f}M, AdamW: {na/1e6:.2f}M) | "
         f"{cfg.n_enc_layers}e+{cfg.n_dec_layers}d d={cfg.d_model} h={cfg.n_heads} ff={cfg.d_ff} cr={cfg.cross_every} "
         f"diff_only={cfg.diff_only} W_self={cfg.self_window} W_cross={cfg.cross_window} "
         f"acfg={cfg.use_audio_cfg}({cfg.audio_drop_prob}) act_corr={cfg.action_corrupt_prob} "
@@ -893,7 +893,7 @@ def run_training(args: argparse.Namespace) -> None:
 
     status_state: dict[str, Any] = {
         "run_name": args.run_name,
-        "arch": "quaver_ar",
+        "arch": "cadence",
         "mode": args.stage,
         "stage": "pretrain" if run_pretrain else "sft",
         "pretrain_step": args.pretrain_steps if not run_pretrain else (int(resume_ckpt["step"]) if resume_ckpt else 0),

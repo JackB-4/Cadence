@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>QuaverAR Studio — Training &amp; 4K Map Lab</title>
+<title>Cadence Dev Studio — Training &amp; 4K Map Lab</title>
 <style>
   :root {
     --bg: #080b11;
@@ -430,7 +430,7 @@
   <div class="brand">
     <div class="logo">Q7</div>
     <div>
-      <div class="brand-title">QuaverAR Studio</div>
+      <div class="brand-title">Cadence Dev Studio</div>
       <div class="brand-sub">
         <span id="runLabel" class="mono">quaver-ar-42m-v7-turbo</span>
         <span>·</span>
@@ -466,7 +466,7 @@
             <span id="dataBadge" class="tag">17,905 Pretrain · ~3,580 SFT</span>
           </div>
           <div id="overallDesc" class="muted" style="font-size:12px;margin-top:3px;">
-            QuaverAR v7-Turbo (41.8M · d512 · 1D Packed FlexAttn + FastBatchedMuon + Auto-LN)
+            Cadence v7-Turbo (41.8M · d512 · 1D Packed FlexAttn + FastBatchedMuon + Auto-LN)
           </div>
         </div>
         <div class="hero-controls">
@@ -1519,7 +1519,7 @@ function selectMapsetTier(idx) {
     { lbl: "Hand Balance", num: `${ch.left_hand_pct}% / ${(100 - ch.left_hand_pct).toFixed(1)}%`, sub: "Left / Right" },
   ];
   if (ch.onset_f1 != null) tiles.push({ lbl: "Onset F1", num: `${ch.onset_f1}%`, sub: "±30ms vs Human", color: "var(--cyan)" });
-  tiles.push({ lbl: "Architecture", num: "QuaverAR v8", sub: "4-Diff Mapset" });
+  tiles.push({ lbl: "Architecture", num: "Cadence", sub: "4-Diff Mapset" });
   renderTiles("resStats", tiles);
   currentPreview = ch.preview;
   document.getElementById("timeScrub").max = currentPreview.duration_ms;
@@ -1666,7 +1666,7 @@ function renderTiles(id, tiles) {
     "Hand Balance": "The shares of notes in the left two lanes and right two lanes.",
     "Hand Bal": "The share of notes in the left two lanes.",
     "Onset F1": "How well note starts match the human chart within 30 milliseconds, counting both extra and missed starts.",
-    "Architecture": "The type of model that made this chart. QuaverAR picks one event at a time. DiT fills in a chart over several passes.",
+    "Architecture": "The type of model that made this chart. Cadence picks one event at a time. DiT fills in a chart over several passes.",
     "BPM": "Beats per minute at the first timing point.",
     "Timing Pts": "How many times the chart sets a beat timing or tempo."
   };
@@ -1709,7 +1709,7 @@ function showResult(d) {
     { lbl: "Hand Balance", num: `${d.left_hand_pct}% / ${(100 - d.left_hand_pct).toFixed(1)}%`, sub: "Left / Right" },
   ];
   if (d.onset_f1 != null) tiles.push({ lbl: "Onset F1", num: `${d.onset_f1}%`, sub: "±30ms vs Human", color: "var(--cyan)" });
-  tiles.push({ lbl: "Architecture", num: d.arch === "quaver_ar" ? "QuaverAR" : "DiT", sub: d.ckpt.split("/")[0] });
+  tiles.push({ lbl: "Architecture", num: d.arch === "quaver_ar" ? "Cadence" : "DiT", sub: d.ckpt.split("/")[0] });
   renderTiles("resStats", tiles);
 
   currentPreview = d.preview; currentTimeMs = 0;

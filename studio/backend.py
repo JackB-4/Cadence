@@ -1,7 +1,7 @@
-"""QuaverAR Studio — Standalone, Self-Contained 4K Map & Mapset Generator Backend.
+"""Cadence — Standalone, Self-Contained 4K Map & Mapset Generator Backend.
 
 Features:
-  - Auto-downloads `JackertheHacker/QuaverAR-v8-70M/champion.pt` from HuggingFace on startup
+  - Auto-downloads `JackertheHacker/Cadence/champion.pt` from HuggingFace on startup
     into a self-contained local `models/` directory (zero system/profile pollution).
   - Auto-detects NVIDIA CUDA (bf16/fp16 + CUDA Graphs), AMD ROCm / DirectML, and Optimized CPU.
   - Generates either a Single 4K Map OR a Full 4-Difficulty Mapset (Easy/Normal/Hard/Insane).
@@ -38,7 +38,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 # Keep all caches inside STUDIO_DATA_DIR when launched from the self-contained installer
-STUDIO_DATA_DIR = Path(os.environ.get("QUAVER_STUDIO_HOME") or (PROJECT_ROOT / "outputs" / "studio_data"))
+STUDIO_DATA_DIR = Path(os.environ.get("CADENCE_HOME") or (PROJECT_ROOT / "outputs" / "studio_data"))
 MODELS_DIR = STUDIO_DATA_DIR / "models"
 OUTPUTS_DIR = STUDIO_DATA_DIR / "generated"
 UPLOADS_DIR = STUDIO_DATA_DIR / "uploads"
@@ -52,7 +52,7 @@ if _PORTABLE_BIN.exists():
     os.environ["PATH"] = str(_PORTABLE_BIN) + os.pathsep + os.environ.get("PATH", "")
 
 from model.ar_dataset import append_macro_audio_features
-from model.quaver_ar import QuaverAR, QuaverARConfig
+from model.cadence import CadenceConfig, CadenceModel
 from tools.audio_features import detect_compute_device
 from tools.game_import import detect_installed_games, import_to_osu, import_to_quaver
 from tools.osu_export import write_osu_file, write_osz_archive
@@ -65,8 +65,8 @@ from tools.qua_export import (
 from tools.quaver_diff import calculate_difficulty, parse_qua
 import generate as gen_mod
 
-HF_REPO_ID = os.environ.get("QUAVER_HF_REPO", "JackertheHacker/QuaverAR-v8-70M")
-HF_FILENAME = os.environ.get("QUAVER_HF_FILE", "champion.pt")
+HF_REPO_ID = os.environ.get("CADENCE_HF_REPO", "JackertheHacker/Cadence")
+HF_FILENAME = os.environ.get("CADENCE_HF_FILE", "champion.pt")
 HF_DIRECT_URL = f"https://huggingface.co/{HF_REPO_ID}/resolve/main/{HF_FILENAME}"
 LOCAL_MODEL_PATH = MODELS_DIR / HF_FILENAME
 DEV_MODEL_PATH = PROJECT_ROOT / "checkpoints" / "quaver-ar-70m-v8-fullsong" / "champion.pt"
@@ -143,7 +143,7 @@ class StudioState:
         self.device, self.hw = detect_compute_device(device_pref)
         self.gen_lock = asyncio.Lock()
         self.model_lock = threading.Lock()
-        self.model: QuaverAR | None = None
+        self.model: CadenceModel | None = None
         self.model_state: dict[str, Any] = {
             "status": "checking",   # checking | downloading | ready | error
             "pct": 0.0,
@@ -234,11 +234,11 @@ class StudioState:
 
             self.model_state.update(
                 status="downloading", pct=1.0,
-                detail=f"Downloading QuaverAR v8 (140 MB) from {HF_REPO_ID}…", error="",
+                detail=f"Downloading Cadence (140 MB) from {HF_REPO_ID}…", error="",
             )
             tmp = LOCAL_MODEL_PATH.with_suffix(".pt.downloading")
             try:
-                req = urllib.request.Request(HF_DIRECT_URL, headers={"User-Agent": "QuaverAR-Studio/1.0"})
+                req = urllib.request.Request(HF_DIRECT_URL, headers={"User-Agent": "Cadence-Studio/1.0"})
                 with urllib.request.urlopen(req, timeout=60) as resp:
                     total = int(resp.headers.get("Content-Length") or 0)
                     done = 0
@@ -255,33 +255,33 @@ class StudioState:
                             self.model_state.update(
                                 status="downloading",
                                 pct=round(pct, 1),
-                                detail=f"Downloading QuaverAR v8 · {done/1e6:.1f} / {max(140.0, total/1e6):.1f} MB ({mb_s:.1f} MB/s)",
+                                detail=f"Downloading Cadence · {done/1e6:.1f} / {max(140.0, total/1e6):.1f} MB ({mb_s:.1f} MB/s)",
                             )
                 tmp.replace(LOCAL_MODEL_PATH)
-                self.model_state.update(status="ready", pct=100.0, detail="QuaverAR v8 (70M) ready", path=str(LOCAL_MODEL_PATH), error="")
+                self.model_state.update(status="ready", pct=100.0, detail="Cadence (70M) ready", path=str(LOCAL_MODEL_PATH), error="")
                 return LOCAL_MODEL_PATH
             except Exception as e:
                 tmp.unlink(missing_ok=True)
                 self.model_state.update(status="error", detail=f"Download failed: {e}", error=str(e))
                 raise
 
-    def get_model(self) -> QuaverAR:
+    def get_model(self) -> CadenceModel:
         if self.model is not None:
             return self.model
         ckpt_path = self.ensure_model_file()
         ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-        valid_f = set(QuaverARConfig.__dataclass_fields__.keys())
-        cfg = QuaverARConfig(**{k: v for k, v in ckpt["cfg"].items() if k in valid_f})
+        valid_f = set(CadenceConfig.__dataclass_fields__.keys())
+        cfg = CadenceConfig(**{k: v for k, v in ckpt["cfg"].items() if k in valid_f})
         if self.device.type == "cuda":
             dt = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
         else:
             dt = torch.float32
-        model = QuaverAR(cfg).to(device=self.device, dtype=dt).eval()
+        model = CadenceModel(cfg).to(device=self.device, dtype=dt).eval()
         raw_sd = ckpt.get("ema_model") or ckpt["model"]
         sd = {k.replace("_orig_mod.", ""): v for k, v in raw_sd.items()}
         model.load_state_dict(sd)
         # Dynamic INT8 quantization on CPU speeds up Linear layers ~1.7x with minimal quality delta
-        if self.device.type == "cpu" and os.environ.get("QUAVER_CPU_INT8", "0") == "1":
+        if self.device.type == "cpu" and os.environ.get("CADENCE_CPU_INT8", "0") == "1":
             try:
                 model = torch.ao.quantization.quantize_dynamic(model, {torch.nn.Linear}, dtype=torch.qint8)
             except Exception:
@@ -375,7 +375,7 @@ def run_studio_generation(
                 torch.cuda.empty_cache()
 
         state.set_progress(
-            stage_idx=2, stage="Loading QuaverAR v8…",
+            stage_idx=2, stage="Loading Cadence…",
             detail=state.hw["label"], pct=46.0,
         )
         model = state.get_model()
@@ -669,7 +669,7 @@ def create_app(state: StudioState) -> web.Application:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="QuaverAR Studio standalone map generator server")
+    p = argparse.ArgumentParser(description="Cadence standalone map generator server")
     p.add_argument("--host", type=str, default="127.0.0.1")
     p.add_argument("--port", type=int, default=7865)
     p.add_argument("--device", type=str, default="auto", choices=["auto", "cuda", "rocm", "directml", "cpu"])
@@ -685,7 +685,7 @@ def main() -> None:
     # Warm-download HF checkpoint in background on startup so UI loads instantaneously!
     threading.Thread(target=lambda: _safe_prefetch(state), daemon=True).start()
     app = create_app(state)
-    print(f"QuaverAR Studio running at http://{args.host}:{args.port} [{state.hw['label']}]", flush=True)
+    print(f"Cadence running at http://{args.host}:{args.port} [{state.hw['label']}]", flush=True)
     web.run_app(app, host=args.host, port=args.port, print=None)
 
 

@@ -1,4 +1,4 @@
-# Minimal inference-only dependencies for QuaverAR Studio (100% PyPI, no git required)
+# Minimal inference-only dependencies for Cadence (100% PyPI, no git required)
 # PyTorch is installed automatically by install.ps1 for your hardware (NVIDIA CUDA / AMD GPU / CPU)
 numpy>=1.26.0
 aiohttp>=3.9.0

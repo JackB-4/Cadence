@@ -54,7 +54,7 @@ def write_osu_file_from_objects(
     audio_file: str = "audio.mp3",
     title: str = "Generated Map",
     artist: str = "Unknown",
-    creator: str = "QuaverAR v8",
+    creator: str = "Cadence",
     version: str = "4K AI",
     quaver_diff: float | None = None,
     preview_time_ms: int | None = None,
@@ -70,7 +70,7 @@ def write_osu_file_from_objects(
     hp = 8.0
     title_c = _clean_meta(title, "Generated Map")
     artist_c = _clean_meta(artist, "Unknown")
-    creator_c = _clean_meta(creator, "QuaverAR v8")
+    creator_c = _clean_meta(creator, "Cadence")
     version_c = _clean_meta(version, "4K AI")
 
     lines = [
@@ -102,7 +102,7 @@ def write_osu_file_from_objects(
         f"Creator:{creator_c}",
         f"Version:{version_c}",
         "Source:",
-        "Tags:ai-generated quaver-ar-v8 4k mania",
+        "Tags:ai-generated cadence 4k mania",
         "BeatmapID:0",
         "BeatmapSetID:-1",
         "",
@@ -160,7 +160,7 @@ def write_osu_file(
     audio_file: str = "audio.mp3",
     title: str = "Generated Map",
     artist: str = "Unknown",
-    creator: str = "QuaverAR v8",
+    creator: str = "Cadence",
     version: str = "4K AI",
     quaver_diff: float | None = None,
     slots_per_beat: int = 24,
@@ -209,7 +209,7 @@ def qua_to_osu_file(
         audio_file=audio_file or meta.get("AudioFile") or "audio.mp3",
         title=meta.get("Title") or qua_path.stem,
         artist=meta.get("Artist") or "Unknown",
-        creator=meta.get("Creator") or "QuaverAR v8",
+        creator=meta.get("Creator") or "Cadence",
         version=version_override or meta.get("DifficultyName") or "4K AI",
         quaver_diff=quaver_diff,
     )

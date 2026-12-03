@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>QuaverAR Studio · 4K Map & Mapset Generator</title>
+<title>Cadence · 4K Map & Mapset Generator</title>
 <style>
   :root {
     --bg: #070b12;
@@ -244,9 +244,9 @@
 <div class="shell">
   <header class="topbar">
     <div class="brand">
-      <div class="logo">Q8</div>
+      <div class="logo">CD</div>
       <div>
-        <h1>QuaverAR Studio</h1>
+        <h1>Cadence</h1>
         <div class="sub">AI 4K Rhythm Map &amp; Full Mapset Generator · Quaver &amp; osu!mania</div>
       </div>
     </div>
@@ -258,7 +258,7 @@
 
   <div id="dlBanner" class="dl-banner">
     <div class="dl-row">
-      <strong id="dlText">Downloading QuaverAR v8 (70M) from HuggingFace…</strong>
+      <strong id="dlText">Downloading Cadence (70M) from HuggingFace…</strong>
       <span id="dlPct" style="font-family:var(--mono);color:var(--cyan);">0%</span>
     </div>
     <div class="bar-track"><div id="dlFill" class="bar-fill"></div></div>
@@ -382,7 +382,7 @@
           </div>
         </div>
         <div style="font-size:12px;color:var(--muted);line-height:1.55;">
-          Generated with <b>QuaverAR v8 (70M)</b> using sliding-window ring-KV attention &amp; Audio-CFG for consistent full-song musicality. Both <b>.qp</b> (Quaver) and <b>.osz</b> (osu!mania 4K) include synced playable audio.
+          Generated with <b>Cadence (70M)</b> using sliding-window ring-KV attention &amp; Audio-CFG for consistent full-song musicality. Both <b>.qp</b> (Quaver) and <b>.osz</b> (osu!mania 4K) include synced playable audio.
         </div>
       </div>
     </div>
@@ -462,7 +462,7 @@ async function pollHealth() {
     const dl = document.getElementById("dlBanner");
     if (h.model.status === "ready") {
       mp.className = "pill ok";
-      mp.innerHTML = `<span class="dot"></span>QuaverAR v8 Ready`;
+      mp.innerHTML = `<span class="dot"></span>Cadence Ready`;
       dl.style.display = "none";
     } else if (h.model.status === "downloading") {
       mp.className = "pill busy";

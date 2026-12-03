@@ -28,7 +28,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from model.ar_dataset import append_macro_audio_features
 from model.ar_tokenizer import decode_ar_events_to_grid
-from model.quaver_ar import QuaverAR, QuaverARConfig
+from model.cadence import CadenceConfig, CadenceModel
 from tools.audio_features import (
     N_FFT_HI,
     build_log_band_matrix,
@@ -368,7 +368,7 @@ def score_candidate_chart(
 
 @torch.inference_mode()
 def generate_full_chart_ar_candidates(
-    model: QuaverAR,
+    model: CadenceModel,
     audio_grid: torch.Tensor,      # [1, L, 784] or [1, L, 790]
     beat_bar_pos: np.ndarray,
     beat_bpms: np.ndarray,
@@ -384,7 +384,7 @@ def generate_full_chart_ar_candidates(
     anti_loop: bool = True,
     progress_cb=None,
 ) -> list[np.ndarray]:
-    """Encode 1 song ONCE and decode len(diffs) candidate charts in parallel via QuaverAR."""
+    """Encode 1 song ONCE and decode len(diffs) candidate charts in parallel via Cadence."""
     device = audio_grid.device
     if audio_grid.shape[-1] == 784:
         audio_grid = append_macro_audio_features(audio_grid[0]).unsqueeze(0)
@@ -405,7 +405,7 @@ def generate_full_chart_ar_candidates(
 
 @torch.inference_mode()
 def generate_mapset_ar(
-    model: QuaverAR,
+    model: CadenceModel,
     audio_grid: torch.Tensor,      # [1, L, 784] or [1, L, 790]
     beat_times_s: np.ndarray,
     beat_bar_pos: np.ndarray,
@@ -495,7 +495,7 @@ def generate_mapset_ar(
 
 @torch.inference_mode()
 def generate_full_chart_ar(
-    model: QuaverAR,
+    model: CadenceModel,
     audio_grid: torch.Tensor,      # [1, L, 784] or [1, L, 790]
     beat_bar_pos: np.ndarray,
     beat_bpms: np.ndarray,
@@ -512,7 +512,7 @@ def generate_full_chart_ar(
     anti_loop: bool = True,
     progress_cb=None,
 ) -> np.ndarray:
-    """Generate lossless 24-slot/beat tokens [L] via QuaverAR (full-song up to 1024 beats, else chunked)."""
+    """Generate lossless 24-slot/beat tokens [L] via Cadence (full-song up to 1024 beats, else chunked)."""
     device = audio_grid.device
     if audio_grid.shape[-1] == 784:
         audio_grid = append_macro_audio_features(audio_grid[0]).unsqueeze(0)
@@ -613,8 +613,8 @@ def main() -> None:
     p.add_argument("--diff", type=float, required=True, help="Target Quaver difficulty (1..30)")
     p.add_argument("--ln-ratio", type=float, default=None, help="Optional LN ratio (only used by legacy v5 ckpts; ignored by v6 Auto-LN)")
     p.add_argument("--style-game", type=str, default="quaver", choices=["quaver", "osu"], help="Style token for combined checkpoints")
-    p.add_argument("--quality-tier", type=int, default=3, choices=[0, 1, 2, 3], help="Quality tier for QuaverAR v7 (3=Top 20% Banger)")
-    p.add_argument("--top-p", type=float, default=0.95, help="Nucleus top-p for QuaverAR v7")
+    p.add_argument("--quality-tier", type=int, default=3, choices=[0, 1, 2, 3], help="Quality tier for Cadence (legacy v7) (3=Top 20% Banger)")
+    p.add_argument("--top-p", type=float, default=0.95, help="Nucleus top-p for Cadence (legacy v7)")
     p.add_argument("--out", type=Path, default=Path("outputs/generated.qua"))
     p.add_argument("--steps", type=int, default=32)
     p.add_argument("--cfg", type=float, default=1.0)
@@ -634,15 +634,15 @@ def main() -> None:
 
     print(f"3/4 Loading checkpoint {args.ckpt.name}...")
     ckpt = torch.load(args.ckpt, map_location=device, weights_only=False)
-    is_ar = (ckpt.get("arch") == "quaver_ar") or (ckpt.get("cfg", {}).get("arch") == "quaver_ar")
+    is_ar = (ckpt.get("arch") in ("cadence", "quaver_ar")) or (ckpt.get("cfg", {}).get("arch") in ("cadence", "quaver_ar"))
     if is_ar:
-        valid_f = set(QuaverARConfig.__dataclass_fields__.keys())
-        cfg = QuaverARConfig(**{k: v for k, v in ckpt["cfg"].items() if k in valid_f})
-        model = QuaverAR(cfg).to(device=device, dtype=(torch.bfloat16 if device.type == "cuda" else torch.float32)).eval()
+        valid_f = set(CadenceConfig.__dataclass_fields__.keys())
+        cfg = CadenceConfig(**{k: v for k, v in ckpt["cfg"].items() if k in valid_f})
+        model = CadenceModel(cfg).to(device=device, dtype=(torch.bfloat16 if device.type == "cuda" else torch.float32)).eval()
         raw_sd = ckpt.get("ema_model") or ckpt["model"]
         sd = {k.replace("_orig_mod.", ""): v for k, v in raw_sd.items()}
         model.load_state_dict(sd)
-        ln_desc = "QuaverAR v8 Full-Song" if getattr(cfg, "diff_only", False) else f"QuaverAR v7 Auto-LN (Q{args.quality_tier}, {args.style_game})"
+        ln_desc = "Cadence Full-Song" if getattr(cfg, "diff_only", False) else f"Cadence (legacy v7) Auto-LN (Q{args.quality_tier}, {args.style_game})"
     else:
         cfg = HourglassDiTConfig(**ckpt["cfg"])
         model = HourglassQuaverDiT(cfg).to(device).eval()

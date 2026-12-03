@@ -1,10 +1,10 @@
-"""Local Web Studio for QuaverAR (v7 Pretrain + Top-20% SFT) & Legacy DiT Models.
+"""Local Web Studio for Cadence (v7 Pretrain + Top-20% SFT) & Legacy DiT Models.
 
 Features:
   - Clean two-stage pipeline progress tracker (Stage 1 Pretrain -> Stage 2 Top-20% SFT)
   - Granular yet simple Start / Pause / Unpause / Resume / Graceful Save & Stop controls
   - Live interactive charts (Loss, Time vs Action NLL/Acc, Gen Quality, LR) + GPU/CPU/RAM telemetry
-  - Dynamic Test Studio auto-supporting QuaverAR v7 (Auto-LN + Quality Tier) & legacy v5/v6 DiT
+  - Dynamic Test Studio auto-supporting Cadence v7 (Auto-LN + Quality Tier) & legacy v5/v6 DiT
   - Live 4K Piano-Roll Visualizer with synced audio + one-click .qua & playable .qp download
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ from model.ar_dataset import append_macro_audio_features
 from model.ar_tokenizer import decode_ar_events_to_grid
 from model.dataset import CHARTS_PT, QuaverChartDataset
 from model.hourglass_dit import HourglassDiTConfig, HourglassQuaverDiT
-from model.quaver_ar import QuaverAR, QuaverARConfig
+from model.cadence import CadenceConfig, CadenceModel
 from tools.game_import import detect_installed_games, import_to_osu, import_to_quaver
 from tools.osu_export import osu_filename, write_osu_file, write_osz_archive
 from tools.qua_export import (
@@ -467,7 +467,7 @@ def discover_checkpoints(active_run_name: str) -> list[dict[str, Any]]:
                 continue
             rel = f"{d.name}/{fn}"
             if is_v8:
-                tag = "v8 AR (Full-Song)"
+                tag = "Cadence 70M"
                 arch, uses_ln, rank = "quaver_ar", False, (0 if d.name == active_run_name else 1)
             elif is_ar:
                 tag = "v7 AR"
@@ -588,12 +588,12 @@ def build_chart_preview_payload(qua_path: Path) -> dict[str, Any]:
 
 def _load_any_model(ckpt_path: Path, device: torch.device):
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-    is_ar = (ckpt.get("arch") == "quaver_ar") or (ckpt.get("cfg", {}).get("arch") == "quaver_ar")
+    is_ar = (ckpt.get("arch") in ("cadence", "quaver_ar")) or (ckpt.get("cfg", {}).get("arch") in ("cadence", "quaver_ar"))
     step = int(ckpt.get("step", 0))
     if is_ar:
-        valid_f = set(QuaverARConfig.__dataclass_fields__.keys())
-        cfg = QuaverARConfig(**{k: v for k, v in ckpt["cfg"].items() if k in valid_f})
-        model = QuaverAR(cfg).to(device=device, dtype=(torch.bfloat16 if device.type == "cuda" else torch.float32)).eval()
+        valid_f = set(CadenceConfig.__dataclass_fields__.keys())
+        cfg = CadenceConfig(**{k: v for k, v in ckpt["cfg"].items() if k in valid_f})
+        model = CadenceModel(cfg).to(device=device, dtype=(torch.bfloat16 if device.type == "cuda" else torch.float32)).eval()
         raw_sd = ckpt.get("ema_model") or ckpt["model"]
         sd = {k.replace("_orig_mod.", ""): v for k, v in raw_sd.items()}
         model.load_state_dict(sd)
@@ -706,7 +706,7 @@ def run_val_song_generation(
             for ti, tr in enumerate(tier_results):
                 diff_label = f"{tr['tier_name']} ({tr['actual_diff']:.1f}*)"
                 q_p = DASH_OUT_DIR / f"{safe_title}_{ti + 1}_{tr['tier_name']}_diff{tr['actual_diff']:.1f}_{gen_id}.qua"
-                o_p = DASH_OUT_DIR / osu_filename(meta["artist"], meta["title"], "QuaverAR v8", f"{tr['tier_name']} {tr['actual_diff']:.1f}★")
+                o_p = DASH_OUT_DIR / osu_filename(meta["artist"], meta["title"], "Cadence", f"{tr['tier_name']} {tr['actual_diff']:.1f}★")
                 o_p = DASH_OUT_DIR / f"{o_p.stem}_{gen_id}.osu"
                 write_qua_file(q_p, tr["tokens"], bt_s, bpms, audio_file=audio_fname,
                                title=meta["title"], artist=meta["artist"], difficulty_name=diff_label)
@@ -1503,7 +1503,7 @@ def main() -> None:
     state = DashboardState(run_name=args.run_name)
     state.load_val_catalog()
     app = create_app(state)
-    print(f"QuaverAR Studio Dashboard running at http://{args.host}:{args.port} (loaded {len(state.val_meta)} val songs)", flush=True)
+    print(f"Cadence Dev Dashboard running at http://{args.host}:{args.port} (loaded {len(state.val_meta)} val songs)", flush=True)
     web.run_app(app, host=args.host, port=args.port, print=None)
 
 

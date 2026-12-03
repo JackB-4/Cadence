@@ -1,8 +1,8 @@
 ﻿<#
 .SYNOPSIS
-    QuaverAR Studio — Clean Dark PowerShell WPF Launcher & Self-Contained Manager.
+    Cadence — Clean Dark PowerShell WPF Launcher & Self-Contained Manager.
 .DESCRIPTION
-    Zero-console native Windows WPF GUI for QuaverAR Studio:
+    Zero-console native Windows WPF GUI for Cadence:
       - Shows detected GPU/CPU accelerator, HuggingFace model cache status, and Quaver/osu! detection
       - One-click Start & Open Studio (browser UI at http://127.0.0.1:7865)
       - One-click Open Output Folder & Stop Engine
@@ -71,7 +71,7 @@ function Start-StudioBackend {
     if (Test-BackendAlive) { return $true }
     if (-not (Test-Path $BackendPy)) { return $false }
 
-    $env:QUAVER_STUDIO_HOME = $StudioHome
+    $env:CADENCE_HOME = $StudioHome
     $env:HF_HOME = Join-Path $StudioHome "cache\hf"
     $env:TORCH_HOME = Join-Path $StudioHome "cache\torch"
     $binDir = Join-Path $StudioHome "bin"
@@ -101,7 +101,7 @@ function Stop-StudioBackend {
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="QuaverAR Studio" Height="455" Width="540"
+        Title="Cadence" Height="455" Width="540"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
         Background="#070B12" Foreground="#EEF4FF" FontFamily="Segoe UI">
   <Window.Resources>
@@ -153,10 +153,10 @@ function Stop-StudioBackend {
             <GradientStop Color="#22D3EE" Offset="1"/>
           </LinearGradientBrush>
         </Border.Background>
-        <TextBlock Text="Q8" FontSize="18" FontWeight="Black" Foreground="#06101D" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Text="CD" FontSize="18" FontWeight="Black" Foreground="#06101D" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Border>
       <StackPanel VerticalAlignment="Center">
-        <TextBlock Text="QuaverAR Studio" FontSize="20" FontWeight="Bold" Foreground="#EEF4FF"/>
+        <TextBlock Text="Cadence" FontSize="20" FontWeight="Bold" Foreground="#EEF4FF"/>
         <TextBlock Text="4K Map &amp; Full Mapset Generator · Quaver &amp; osu!mania" FontSize="12" Foreground="#8EA1C0"/>
       </StackPanel>
     </StackPanel>
@@ -174,7 +174,7 @@ function Stop-StudioBackend {
         </Grid>
         <Grid Margin="0,0,0,8">
           <TextBlock Text="MODEL (HF)" FontSize="10.5" FontWeight="Bold" Foreground="#647A9D"/>
-          <TextBlock x:Name="TxtModel" Text="JackertheHacker/QuaverAR-v8-70M" FontSize="12" Foreground="#CBD5E1" HorizontalAlignment="Right"/>
+          <TextBlock x:Name="TxtModel" Text="JackertheHacker/Cadence" FontSize="12" Foreground="#CBD5E1" HorizontalAlignment="Right"/>
         </Grid>
         <Grid>
           <TextBlock Text="INSTALL DIR" FontSize="10.5" FontWeight="Bold" Foreground="#647A9D"/>
@@ -184,7 +184,7 @@ function Stop-StudioBackend {
     </Border>
 
     <!-- Primary Launch Button -->
-    <Button x:Name="BtnLaunch" Grid.Row="2" Content="⚡  Launch Map Studio" Height="48" FontSize="15" FontWeight="Bold"
+    <Button x:Name="BtnLaunch" Grid.Row="2" Content="⚡  Launch Cadence" Height="48" FontSize="15" FontWeight="Bold"
             Foreground="White" BorderBrush="#60A5FA" Margin="0,0,0,12" Style="{StaticResource CardBtn}">
       <Button.Background>
         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -207,7 +207,7 @@ function Stop-StudioBackend {
 
     <!-- Footer: Zero-Trace Uninstall -->
     <DockPanel Grid.Row="4" Margin="0,12,0,0">
-      <TextBlock x:Name="TxtStatus" Text="Ready. Click Launch Map Studio to open." FontSize="11.5" Foreground="#8EA1C0" VerticalAlignment="Center"/>
+      <TextBlock x:Name="TxtStatus" Text="Ready. Click Launch Cadence to open." FontSize="11.5" Foreground="#8EA1C0" VerticalAlignment="Center"/>
       <Button x:Name="BtnUninstall" DockPanel.Dock="Right" Content="🗑 Uninstall Completely" Padding="11,7" FontSize="11.5"
               Background="#29121A" Foreground="#FCA5A5" BorderBrush="#7F1D1D" Style="{StaticResource CardBtn}"/>
     </DockPanel>
@@ -239,24 +239,24 @@ function Refresh-UiStatus {
         if ($h.hardware -and $h.hardware.label) { $TxtHw.Text = $h.hardware.label }
         if ($h.model) {
             if ($h.model.status -eq "ready") {
-                $TxtModel.Text = "QuaverAR v8 (70M) · Ready"
+                $TxtModel.Text = "Cadence (70M) · Ready"
                 $TxtModel.Foreground = [Windows.Media.Brushes]::MediumSpringGreen
             } elseif ($h.model.status -eq "downloading") {
                 $TxtModel.Text = "Downloading from HuggingFace ($([math]::Round($h.model.pct))%)"
                 $TxtModel.Foreground = [Windows.Media.Brushes]::Cyan
             }
         }
-        $BtnLaunch.Content = "🌐  Open Map Studio"
+        $BtnLaunch.Content = "🌐  Open Cadence"
     } else {
         $TxtEngine.Text = "Stopped"
         $TxtEngine.Foreground = [Windows.Media.Brushes]::SlateGray
-        $BtnLaunch.Content = "⚡  Launch Map Studio"
+        $BtnLaunch.Content = "⚡  Launch Cadence"
     }
 }
 
 $BtnLaunch.Add_Click({
     $BtnLaunch.IsEnabled = $false
-    $TxtStatus.Text = "Starting QuaverAR Studio engine..."
+    $TxtStatus.Text = "Starting Cadence engine..."
     $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
     $ok = Start-StudioBackend
     $BtnLaunch.IsEnabled = $true
@@ -266,7 +266,7 @@ $BtnLaunch.Add_Click({
         Start-Process "http://127.0.0.1:$Port"
     } else {
         $TxtStatus.Text = "Failed to start backend. Verify installation."
-        [System.Windows.MessageBox]::Show("Could not start QuaverAR Studio backend.`nPython: $VenvPy`nScript: $BackendPy", "QuaverAR Studio", "OK", "Error") | Out-Null
+        [System.Windows.MessageBox]::Show("Could not start Cadence backend.`nPython: $VenvPy`nScript: $BackendPy", "Cadence", "OK", "Error") | Out-Null
     }
 })
 
@@ -284,8 +284,8 @@ $BtnStop.Add_Click({
 
 $BtnUninstall.Add_Click({
     $ans = [System.Windows.MessageBox]::Show(
-        "Completely uninstall QuaverAR Studio?`n`nThis stops the engine and permanently deletes:`n  $InstallDir`nplus Desktop/Start Menu shortcuts (leaving zero trace).",
-        "Uninstall QuaverAR Studio", "YesNo", "Warning"
+        "Completely uninstall Cadence?`n`nThis stops the engine and permanently deletes:`n  $InstallDir`nplus Desktop/Start Menu shortcuts (leaving zero trace).",
+        "Uninstall Cadence", "YesNo", "Warning"
     )
     if ($ans -eq "Yes") {
         Stop-StudioBackend
@@ -293,7 +293,7 @@ $BtnUninstall.Add_Click({
             Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$UninstallPs1`" -InstallDir `"$InstallDir`" -Silent" -WindowStyle Hidden
             $window.Close()
         } else {
-            [System.Windows.MessageBox]::Show("Uninstaller script not found at $UninstallPs1", "QuaverAR Studio", "OK", "Error") | Out-Null
+            [System.Windows.MessageBox]::Show("Uninstaller script not found at $UninstallPs1", "Cadence", "OK", "Error") | Out-Null
         }
     }
 })

@@ -1,6 +1,6 @@
 """Self-contained multi-device audio feature extractor (NVIDIA CUDA, AMD ROCm/DirectML, & CPU).
 
-Extracts the exact 784-dim 100 Hz representation expected by QuaverAR v8:
+Extracts the exact 784-dim 100 Hz representation expected by Cadence:
   - [0:768]   frozen `muscriptor-small` causal audio Transformer (5.0s windows, 2.5s stride)
   - [768:784] 48 kHz 8-band log-energy + 8-band positive spectral-flux onsets
 """
