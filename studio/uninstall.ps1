@@ -11,9 +11,9 @@ if (-not $Silent) {
     Write-Host "==> Uninstalling Cadence from: $InstallDir" -ForegroundColor Yellow
 }
 
-# 1. Stop any running Cadence backend or launcher processes
+# 1. Stop any running Cadence worker or launcher processes
 Get-CimInstance Win32_Process | Where-Object {
-    (($_.Name -match "^python") -and ($_.CommandLine -like "*studio\backend.py*" -or $_.CommandLine -like "*studio/backend.py*")) -or
+    (($_.Name -match "^python") -and ($_.CommandLine -like "*studio\worker.py*" -or $_.CommandLine -like "*studio/worker.py*" -or $_.CommandLine -like "*studio\backend.py*" -or $_.CommandLine -like "*studio/backend.py*")) -or
     (($_.Name -match "^powershell|^pwsh") -and ($_.CommandLine -like "*Cadence.ps1*" -or $_.CommandLine -like "*QuaverAR-Studio.ps1*") -and ($_.ProcessId -ne $PID))
 } | ForEach-Object {
     Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
@@ -36,6 +36,7 @@ foreach ($lnk in @(
 if ($InstallDir -and (Test-Path $InstallDir)) {
     $safeMarkers = @(
         (Join-Path $InstallDir "uninstall.ps1"),
+        (Join-Path $InstallDir "app\studio\worker.py"),
         (Join-Path $InstallDir "app\studio\backend.py"),
         (Join-Path $InstallDir "venv\Scripts\python.exe")
     )

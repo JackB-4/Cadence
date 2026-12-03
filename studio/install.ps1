@@ -69,7 +69,7 @@ function Install-Cadence {
     if ($PSCommandPath) {
         $LocalRoot = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
     }
-    if ($LocalRoot -and (Test-Path (Join-Path $LocalRoot "studio\backend.py")) -and (Test-Path (Join-Path $LocalRoot "model\cadence.py"))) {
+    if ($LocalRoot -and (Test-Path (Join-Path $LocalRoot "studio\worker.py")) -and (Test-Path (Join-Path $LocalRoot "model\cadence.py"))) {
         Write-Ok "Copying Cadence modules from local checkout..."
         $SrcRoot = $LocalRoot
     } else {
@@ -148,15 +148,25 @@ function Install-Cadence {
 
     # 7. Pre-Download Cadence Model from HuggingFace
     Write-Step "Downloading Cadence (70M) from HuggingFace (JackertheHacker/Cadence)..."
-    & $VenvPy (Join-Path $AppDir "studio\backend.py") --prefetch-only
+    & $VenvPy (Join-Path $AppDir "studio\worker.py") --prefetch-only
     Write-Ok "Model cached inside $InstallDir\models\champion.pt"
 
-    # 8. Create Clean Desktop & Start Menu Shortcuts (Silent WPF Launcher)
+    # 8. Create Zero-Flash VBS Launcher + Desktop & Start Menu Shortcuts
+    $VbsPath = Join-Path $InstallDir "Cadence.vbs"
+    $VbsLines = @(
+        'Set sh = CreateObject("WScript.Shell")',
+        'extra = ""',
+        'If WScript.Arguments.Count >= 3 Then extra = " " & WScript.Arguments(2)',
+        'cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File """ & WScript.Arguments(0) & """ -InstallDir """ & WScript.Arguments(1) & """" & extra',
+        'sh.Run cmd, 0, False'
+    )
+    [IO.File]::WriteAllText($VbsPath, ($VbsLines -join "`r`n") + "`r`n", [Text.Encoding]::ASCII)
+
+    $LauncherPs1 = Join-Path $AppDir "studio\Cadence.ps1"
     if (-not $NoShortcut) {
-        Write-Step "Creating Cadence shortcuts..."
+        Write-Step "Creating Cadence shortcuts (zero-console launch)..."
         $Wsh = New-Object -ComObject WScript.Shell
-        $LauncherPs1 = Join-Path $AppDir "studio\Cadence.ps1"
-        $ArgsStr = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$LauncherPs1`" -InstallDir `"$InstallDir`""
+        $ArgsStr = "//B //Nologo `"$VbsPath`" `"$LauncherPs1`" `"$InstallDir`""
 
         $DesktopLnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Cadence.lnk"
         $StartDir   = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
@@ -164,7 +174,7 @@ function Install-Cadence {
 
         foreach ($lnkPath in @($DesktopLnk, $StartLnk)) {
             $sc = $Wsh.CreateShortcut($lnkPath)
-            $sc.TargetPath = "powershell.exe"
+            $sc.TargetPath = "$env:SystemRoot\System32\wscript.exe"
             $sc.Arguments = $ArgsStr
             $sc.WorkingDirectory = $InstallDir
             $sc.Description = "Cadence - 4K Rhythm Map & Mapset Generator"
@@ -183,7 +193,7 @@ function Install-Cadence {
     Write-Host "  =============================================" -ForegroundColor Green
 
     if (-not $NoLaunch) {
-        Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $AppDir 'studio\Cadence.ps1')`" -InstallDir `"$InstallDir`""
+        Start-Process "$env:SystemRoot\System32\wscript.exe" -ArgumentList "//B //Nologo `"$VbsPath`" `"$LauncherPs1`" `"$InstallDir`""
     }
 }
 

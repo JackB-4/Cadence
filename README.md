@@ -25,10 +25,10 @@ Click **Uninstall Completely** inside the Cadence launcher, or run:
 ```
 
 ### App Features
-- **Drag-and-Drop Audio:** Supports MP3, WAV, OGG, FLAC, OPUS, and M4A with instant preview.
+- **100% Native Dark-Mode Desktop UI:** Built in native Windows PowerShell WPF (dark title bar, zero web browser, zero visible consoles or taskbar terminals).
+- **Drag-and-Drop Audio:** Supports MP3, WAV, OGG, FLAC, OPUS, M4A — or drop an existing `.qp` / `.osz` archive directly — with built-in audio preview.
 - **Single Map or Full 4-Difficulty Mapset:** Generate a single target difficulty (`1★–30★`) or a complete 4-tier spread (`Easy / Normal / Hard / Insane`) sharing one audio-encoding pass.
-- **Quaver & osu!mania Support:** Export playable `.qp` / `.qua` (Quaver) and `.osz` / `.osu` (osu!mania 4K) packages with shared MP3 audio, plus one-click **Import to Quaver** and **Import to osu!** (auto-detects Quaver, osu!lazer, and osu!stable).
-- **4K Piano-Roll Previewer:** Scrub and play audio synced with the generated lanes across any difficulty tier.
+- **Quaver & osu!mania Export + Direct Import:** Export playable `.qp` (Quaver) and `.osz` (osu!mania 4K) packages with shared MP3 audio, or click **Import to Quaver** / **Import to osu!** (auto-detects Quaver, osu!lazer, and osu!stable).
 
 ---
 
@@ -75,12 +75,11 @@ Click **Uninstall Completely** inside the Cadence launcher, or run:
 ## Repository Layout
 
 ```
-├── studio/                   # Standalone self-contained Windows app
+├── studio/                   # Standalone self-contained native Windows app
 │   ├── install.ps1           # One-command installer (NVIDIA CUDA / AMD GPU / CPU)
 │   ├── uninstall.ps1         # One-click zero-trace uninstaller
-│   ├── Cadence.ps1           # Native dark PowerShell WPF launcher GUI
-│   ├── backend.py            # Lightweight inference server + HF model auto-downloader
-│   ├── ui.html               # Drag-and-drop single-map & 4-diff mapset UI
+│   ├── Cadence.ps1           # Native dark-mode PowerShell WPF desktop app
+│   ├── worker.py             # Silent pythonw JSON-lines inference worker + HF downloader
 │   └── requirements.txt      # Minimal PyPI inference dependencies
 ├── model/                    # Cadence architecture, packed dataset, tokenizer, Muon
 ├── tools/                    # Quaver (.qua/.qp) & osu!mania (.osu/.osz) exporters, game import, audio features

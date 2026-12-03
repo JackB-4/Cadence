@@ -14,11 +14,15 @@ def _is_process_running(exe_names: set[str]) -> bool:
     if sys.platform != "win32":
         return False
     try:
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         out = subprocess.check_output(
             ["tasklist", "/FO", "CSV", "/NH"],
             stderr=subprocess.DEVNULL,
             text=True,
             timeout=3,
+            startupinfo=si,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
         )
         low = {n.lower() for n in exe_names}
         for line in out.splitlines():
