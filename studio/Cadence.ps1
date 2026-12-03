@@ -61,7 +61,7 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Cadence" Width="540" Height="848" MinWidth="500" MinHeight="820"
+        Title="Cadence" Width="540" Height="866" MinWidth="500" MinHeight="840"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanMinimize"
         Background="#0F0F14" Foreground="#F4F4F8" FontFamily="Segoe UI"
         AllowDrop="True">
@@ -73,17 +73,19 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
       <Setter Property="CaretBrush" Value="#F28FB1"/>
       <Setter Property="BorderBrush" Value="#2D2832"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="11,8"/>
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Height" Value="31"/>
+      <Setter Property="Padding" Value="9,0"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
             <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
               <Grid>
-                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                <ScrollViewer x:Name="PART_ContentHost" Margin="9,0" VerticalAlignment="Center"/>
                 <TextBlock x:Name="ph" Text="{TemplateBinding Tag}" Foreground="#5C5866" FontSize="{TemplateBinding FontSize}"
-                           Margin="12,0,10,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+                           Margin="11,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
               </Grid>
             </Border>
             <ControlTemplate.Triggers>
@@ -323,15 +325,15 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
               </Grid>
 
               <!-- Dashed Drop Zone -->
-              <Grid x:Name="DropZone" Height="116" Cursor="Hand" AllowDrop="True" Margin="0,0,0,10">
+              <Grid x:Name="DropZone" Height="156" Cursor="Hand" AllowDrop="True" Margin="0,0,0,10">
                 <Border x:Name="DropBg" Background="#22141D" CornerRadius="12"/>
                 <Rectangle x:Name="DropDash" RadiusX="12" RadiusY="12" Stroke="#9E5E79" StrokeThickness="1.2" StrokeDashArray="4 3" IsHitTestVisible="False"/>
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="14,0">
-                  <Border Width="36" Height="36" CornerRadius="10" Background="#471F33" HorizontalAlignment="Center" Margin="0,0,0,8">
-                    <TextBlock x:Name="DropIcon" Text="&#x2191;" FontSize="18" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <Border Width="42" Height="42" CornerRadius="11" Background="#471F33" HorizontalAlignment="Center" Margin="0,0,0,11">
+                    <TextBlock x:Name="DropIcon" Text="&#x2191;" FontSize="20" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   </Border>
-                  <TextBlock x:Name="DropTitle" Text="Drop a song, or click to choose" FontSize="14" FontWeight="Bold" Foreground="#F7F5FA" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="430"/>
-                  <TextBlock x:Name="DropSub" Text="MP3  &#xB7;  M4A  &#xB7;  FLAC  &#xB7;  OGG  &#xB7;  WAV  &#xB7;  OPUS  &#xB7;  .qp / .osz" FontFamily="Consolas" FontSize="10.5" Foreground="#9E94A6" TextAlignment="Center" Margin="0,4,0,0"/>
+                  <TextBlock x:Name="DropTitle" Text="Drop a song, or click to choose" FontSize="15" FontWeight="Bold" Foreground="#F7F5FA" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="430"/>
+                  <TextBlock x:Name="DropSub" Text="MP3  &#xB7;  M4A  &#xB7;  FLAC  &#xB7;  OGG  &#xB7;  WAV  &#xB7;  OPUS  &#xB7;  .qp / .osz" FontFamily="Consolas" FontSize="11" Foreground="#9E94A6" TextAlignment="Center" Margin="0,6,0,0"/>
                 </StackPanel>
               </Grid>
 
@@ -343,11 +345,11 @@ if (-not (Test-Path $UninstallPs1)) { $UninstallPs1 = Join-Path $InstallDir "uni
                   <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
-                  <TextBlock Text="Song title (optional)" FontSize="11.5" FontWeight="SemiBold" Foreground="#ABA4B5" Margin="2,0,0,4"/>
+                  <TextBlock Text="Song title (optional)" FontSize="10.5" FontWeight="SemiBold" Foreground="#9B94A6" Margin="2,0,0,3"/>
                   <TextBox x:Name="InTitle" Style="{StaticResource DarkInput}" Tag="taken from the file name"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2">
-                  <TextBlock Text="Song artist (optional)" FontSize="11.5" FontWeight="SemiBold" Foreground="#ABA4B5" Margin="2,0,0,4"/>
+                  <TextBlock Text="Song artist (optional)" FontSize="10.5" FontWeight="SemiBold" Foreground="#9B94A6" Margin="2,0,0,3"/>
                   <TextBox x:Name="InArtist" Style="{StaticResource DarkInput}" Tag="the singer or band"/>
                 </StackPanel>
               </Grid>
