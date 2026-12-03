@@ -1,0 +1,91 @@
+<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  
+  <defs>
+    <radialGradient id="bgSilk" cx="50%" cy="48%" r="58%">
+      <stop offset="0%" stop-color="#2B162C"/>
+      <stop offset="52%" stop-color="#15111E"/>
+      <stop offset="100%" stop-color="#0C0B11"/>
+    </radialGradient>
+    <radialGradient id="bgRose" cx="50%" cy="48%" r="56%">
+      <stop offset="0%" stop-color="#2D1523"/>
+      <stop offset="55%" stop-color="#15111A"/>
+      <stop offset="100%" stop-color="#0C0B11"/>
+    </radialGradient>
+    <!-- Unified cross-logo silk sweep (rose -> orchid -> lavender, matching Banner 3) -->
+    <linearGradient id="unifiedSilk" gradientUnits="userSpaceOnUse" x1="100" y1="100" x2="412" y2="412">
+      <stop offset="0%" stop-color="#FFC0D6"/>
+      <stop offset="48%" stop-color="#F082B2"/>
+      <stop offset="100%" stop-color="#AC82FA"/>
+    </linearGradient>
+    <!-- Unified warm pastel-rose sweep (matches Cadence UI accent) -->
+    <linearGradient id="unifiedRose" gradientUnits="userSpaceOnUse" x1="100" y1="90" x2="400" y2="420">
+      <stop offset="0%" stop-color="#FFD0E1"/>
+      <stop offset="45%" stop-color="#F28FB1"/>
+      <stop offset="100%" stop-color="#D44C82"/>
+    </linearGradient>
+    <!-- Subtle vertical track fade -->
+    <linearGradient id="trackGrad" gradientUnits="userSpaceOnUse" x1="256" y1="68" x2="256" y2="444">
+      <stop offset="0%" stop-color="#C096FF" stop-opacity="0.06"/>
+      <stop offset="50%" stop-color="#F28FB1" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#C096FF" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="trackRose" gradientUnits="userSpaceOnUse" x1="256" y1="68" x2="256" y2="444">
+      <stop offset="0%" stop-color="#F28FB1" stop-opacity="0.06"/>
+      <stop offset="50%" stop-color="#F28FB1" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#F28FB1" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+    </linearGradient>
+    <linearGradient id="receptorLine" gradientUnits="userSpaceOnUse" x1="88" y1="256" x2="424" y2="256">
+      <stop offset="0%" stop-color="#F28FB1" stop-opacity="0"/>
+      <stop offset="25%" stop-color="#F28FB1" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="75%" stop-color="#B084F7" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#B084F7" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="11" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="softGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="7" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#bgSilk)"/>
+  <!-- Circularly tapered 4K lane rails echoing the circular C silhouette -->
+  <g fill="url(#trackGrad)" stroke="#C096FF" stroke-opacity="0.12" stroke-width="1">
+    <rect x="108" y="122" width="58" height="268" rx="29"/>
+    <rect x="184" y="80"  width="58" height="352" rx="29"/>
+    <rect x="260" y="74"  width="58" height="364" rx="29"/>
+    <rect x="336" y="106" width="58" height="300" rx="29"/>
+  </g>
+  <g filter="url(#glow)" opacity="0.32" fill="url(#unifiedSilk)">
+    <rect x="108" y="148" width="58" height="216" rx="29"/>
+    <rect x="184" y="102" width="58" height="110" rx="29"/>
+    <rect x="184" y="300" width="58" height="110" rx="29"/>
+    <rect x="260" y="94"  width="58" height="76"  rx="29"/>
+    <rect x="260" y="342" width="58" height="76"  rx="29"/>
+    <rect x="336" y="128" width="58" height="60"  rx="29"/>
+    <rect x="336" y="324" width="58" height="60"  rx="29"/>
+</g>
+  <g fill="url(#unifiedSilk)" stroke="url(#rim)" stroke-width="1.5">
+    <rect x="108" y="148" width="58" height="216" rx="29"/>
+    <rect x="184" y="102" width="58" height="110" rx="29"/>
+    <rect x="184" y="300" width="58" height="110" rx="29"/>
+    <rect x="260" y="94"  width="58" height="76"  rx="29"/>
+    <rect x="260" y="342" width="58" height="76"  rx="29"/>
+    <rect x="336" y="128" width="58" height="60"  rx="29"/>
+    <rect x="336" y="324" width="58" height="60"  rx="29"/>
+</g>
+</svg>

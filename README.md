@@ -1,8 +1,14 @@
-# Cadence
+<p align="center">
+  <img src="assets/cadence_icon_rounded.png" alt="Cadence Logo" width="82"/>
+</p>
 
-[![HuggingFace Model](https://img.shields.io/badge/HuggingFace-JackertheHacker%2FCadence-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/JackertheHacker/Cadence)
-[![Platform](https://img.shields.io/badge/Windows-Native%20App-0078D6?logo=windows)](https://github.com/JackB-4/Cadence)
-[![Games](https://img.shields.io/badge/4K-Quaver%20%26%20osu!mania-F28FB1)](https://github.com/JackB-4/Cadence)
+<h1 align="center">Cadence</h1>
+
+<p align="center">
+  <a href="https://huggingface.co/JackertheHacker/Cadence"><img src="https://img.shields.io/badge/HuggingFace-JackertheHacker%2FCadence-FFD21E?logo=huggingface&logoColor=000" alt="HuggingFace Model"/></a>
+  <a href="https://github.com/JackB-4/Cadence"><img src="https://img.shields.io/badge/Windows-Native%20App-0078D6?logo=windows" alt="Platform"/></a>
+  <a href="https://github.com/JackB-4/Cadence"><img src="https://img.shields.io/badge/4K-Quaver%20%26%20osu!mania-F28FB1" alt="Games"/></a>
+</p>
 
 **Turn any song into a playable 4K rhythm game beatmap — locally on your PC.**
 

@@ -106,8 +106,9 @@ function Install-Cadence {
         Write-Ok "Downloaded Cadence package from GitHub."
     }
 
-    foreach ($sub in @("studio", "model", "tools")) {
+    foreach ($sub in @("studio", "model", "tools", "assets")) {
         $src = Join-Path $SrcRoot $sub
+        if (-not (Test-Path $src)) { continue }
         $dst = Join-Path $AppDir $sub
         if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
         Copy-Item -Recurse -Force $src $dst
@@ -272,13 +273,16 @@ function Install-Cadence {
         $StartDir   = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
         $StartLnk   = Join-Path $StartDir "Cadence.lnk"
 
+        $CadenceIco = Join-Path $AppDir "assets\cadence.ico"
+        $IconLoc = if (Test-Path $CadenceIco) { "$CadenceIco,0" } else { "$env:SystemRoot\System32\imageres.dll,102" }
+
         foreach ($lnkPath in @($DesktopLnk, $StartLnk)) {
             $sc = $Wsh.CreateShortcut($lnkPath)
             $sc.TargetPath = "$env:SystemRoot\System32\wscript.exe"
             $sc.Arguments = $ArgsStr
             $sc.WorkingDirectory = $InstallDir
             $sc.Description = "Cadence - 4K Rhythm Map & Mapset Generator"
-            $sc.IconLocation = "$env:SystemRoot\System32\imageres.dll,102"
+            $sc.IconLocation = $IconLoc
             $sc.Save()
         }
         Write-Ok "Created Desktop and Start Menu shortcuts."

@@ -402,9 +402,7 @@ Write-CadenceLog "=== Launching Cadence UI (InstallDir=$InstallDir, AppDir=$AppD
       <Border x:Name="TitleBar" Grid.Row="0" Background="#14131A" BorderBrush="#261F28" BorderThickness="0,0,0,1" CornerRadius="10,10,0,0" Padding="15,0,8,0">
         <Grid>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Border Width="22" Height="22" CornerRadius="6" Background="#F28FB1" Margin="0,0,9,0">
-              <TextBlock Text="C" FontSize="13" FontWeight="Black" Foreground="#140B10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
+            <Image x:Name="ImgTitleLogo" Width="24" Height="24" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
             <TextBlock Text="Cadence" FontSize="14" FontWeight="Bold" Foreground="#F6F4FA" VerticalAlignment="Center"/>
             <TextBlock Text="  4K Beatmap Generator" FontSize="11.5" Foreground="#7A7385" VerticalAlignment="Center" Margin="2,1,0,0"/>
           </StackPanel>
@@ -653,7 +651,25 @@ $window.Add_SourceInitialized({
 })
 
 # Bind controls
+$ImgTitleLogo     = $window.FindName("ImgTitleLogo")
 $TitleBar         = $window.FindName("TitleBar")
+
+# Load V2 Cadence app icon for taskbar & title bar
+$IconPng = Join-Path $AppDir "assets\cadence_icon_rounded.png"
+if (Test-Path $IconPng) {
+    try {
+        $bmp = New-Object System.Windows.Media.Imaging.BitmapImage
+        $bmp.BeginInit()
+        $bmp.UriSource = [Uri]$IconPng
+        $bmp.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+        $bmp.EndInit()
+        $bmp.Freeze()
+        $window.Icon = $bmp
+        if ($ImgTitleLogo) { $ImgTitleLogo.Source = $bmp }
+    } catch {
+        Write-CadenceLog "Icon load warning: $($_.Exception.Message)"
+    }
+}
 $BtnMin           = $window.FindName("BtnMin")
 $BtnClose         = $window.FindName("BtnClose")
 $DropZone         = $window.FindName("DropZone")

@@ -13,6 +13,9 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from tools.quaver_diff import HitObject
 
+DEFAULT_BACKGROUND = PROJECT_ROOT / "assets" / "default_background.jpg"
+DEFAULT_BANNER = PROJECT_ROOT / "assets" / "default_banner.jpg"
+
 
 def decode_tokens_to_hit_objects(
     tokens: np.ndarray,
@@ -147,6 +150,8 @@ def write_qua_file(
     creator: str = "Cadence",
     difficulty_name: str = "AI Generated",
     slots_per_beat: int = 24,
+    background_file: str | None = None,
+    banner_file: str | None = None,
 ) -> list[HitObject]:
     """Serialize 4K tokens + beat grid into a clean Quaver .qua file."""
     slot_times_ms = beat_times_s_to_slot_times_ms(beat_times_s, slots_per_beat)
@@ -154,13 +159,19 @@ def write_qua_file(
     tps = extract_timing_points(beat_times_s, beat_bpms)
     preview_ms = int(min(30000.0, max(0.0, float(beat_times_s[-1]) * 1000.0 * 0.35))) if len(beat_times_s) else 0
 
+    if background_file is None:
+        background_file = "background.jpg" if DEFAULT_BACKGROUND.exists() else ""
+    if banner_file is None:
+        banner_file = "banner.jpg" if DEFAULT_BANNER.exists() else ""
+
     def q(s: str) -> str:
         return "'" + s.replace("'", "''") + "'"
 
     lines = [
         f"AudioFile: {q(audio_file)}",
         f"SongPreviewTime: {preview_ms}",
-        "BackgroundFile: ''",
+        f"BackgroundFile: {q(background_file)}",
+        f"BannerFile: {q(banner_file)}",
         "MapId: -1",
         "MapSetId: -1",
         "Mode: Keys4",
@@ -201,8 +212,10 @@ def write_qp_archive(
     audio_path: Path | None = None,
     *,
     audio_arcname: str | None = None,
+    background_path: Path | None = DEFAULT_BACKGROUND,
+    banner_path: Path | None = DEFAULT_BANNER,
 ) -> Path:
-    """Package one or more .qua difficulty files + shared playable audio into a single Quaver .qp mapset."""
+    """Package one or more .qua difficulty files + shared audio, background & banner into a Quaver .qp mapset."""
     out_qp.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out_qp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for qp in qua_paths:
@@ -210,4 +223,8 @@ def write_qp_archive(
                 zf.write(qp, arcname=qp.name)
         if audio_path is not None and audio_path.exists():
             zf.write(audio_path, arcname=audio_arcname or audio_path.name)
+        if background_path is not None and background_path.exists():
+            zf.write(background_path, arcname="background.jpg")
+        if banner_path is not None and banner_path.exists():
+            zf.write(banner_path, arcname="banner.jpg")
     return out_qp

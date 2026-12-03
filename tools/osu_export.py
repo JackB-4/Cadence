@@ -21,6 +21,7 @@ from tools.quaver_diff import HitObject, parse_qua
 
 # osu!mania 4K column center x-coordinates: floor((lane_idx + 0.5) * 512 / 4)
 MANIA_4K_X = {1: 64, 2: 192, 3: 320, 4: 448}
+DEFAULT_BACKGROUND = PROJECT_ROOT / "assets" / "default_background.jpg"
 
 
 def _clean_meta(s: str, fallback: str = "Unknown") -> str:
@@ -58,6 +59,7 @@ def write_osu_file_from_objects(
     version: str = "4K AI",
     quaver_diff: float | None = None,
     preview_time_ms: int | None = None,
+    background_file: str | None = None,
 ) -> list[HitObject]:
     """Serialize 4K HitObjects + timing points into a valid osu!mania v14 .osu file."""
     objs_sorted = sorted(objs, key=lambda h: (h.start_time, h.lane))
@@ -65,6 +67,8 @@ def write_osu_file_from_objects(
     if preview_time_ms is None:
         last_ms = max((max(h.start_time, h.end_time) for h in objs_sorted), default=30000)
         preview_time_ms = int(min(30000, max(0, int(last_ms * 0.35))))
+    if background_file is None:
+        background_file = "background.jpg" if DEFAULT_BACKGROUND.exists() else ""
 
     od = _od_for_quaver_diff(quaver_diff)
     hp = 8.0
@@ -116,6 +120,7 @@ def write_osu_file_from_objects(
         "",
         "[Events]",
         "//Background and Video events",
+        *([f'0,0,"{background_file}",0,0'] if background_file else []),
         "//Break Periods",
         "//Storyboard Layer 0 (Background)",
         "//Storyboard Layer 1 (Fail)",
@@ -164,6 +169,7 @@ def write_osu_file(
     version: str = "4K AI",
     quaver_diff: float | None = None,
     slots_per_beat: int = 24,
+    background_file: str | None = None,
 ) -> list[HitObject]:
     """Decode quantized 4K token grid + beat grid directly into a valid osu!mania .osu file."""
     slot_times_ms = beat_times_s_to_slot_times_ms(beat_times_s, slots_per_beat)
@@ -181,6 +187,7 @@ def write_osu_file(
         version=version,
         quaver_diff=quaver_diff,
         preview_time_ms=preview_ms,
+        background_file=background_file,
     )
 
 
@@ -222,8 +229,9 @@ def write_osz_archive(
     audio_path: Path | None = None,
     *,
     audio_arcname: str | None = None,
+    background_path: Path | None = DEFAULT_BACKGROUND,
 ) -> Path:
-    """Package one or more .osu difficulty files + shared playable audio into a valid osu! .osz mapset."""
+    """Package one or more .osu difficulty files + shared playable audio & background into a valid osu! .osz mapset."""
     out_osz.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out_osz, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for op in osu_paths:
@@ -231,6 +239,8 @@ def write_osz_archive(
                 zf.write(op, arcname=op.name)
         if audio_path is not None and audio_path.exists():
             zf.write(audio_path, arcname=audio_arcname or audio_path.name)
+        if background_path is not None and background_path.exists():
+            zf.write(background_path, arcname="background.jpg")
     return out_osz
 
 
