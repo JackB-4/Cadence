@@ -1,0 +1,35 @@
+# Python & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+
+# Datasets, audio archives, & generated outputs
+data/
+outputs/
+wandb/
+*.qp
+*.osz
+*.qua
+*.osu
+*.mp3
+*.ogg
+*.opus
+*.wav
+*.flac
+*.sqlite
+*.db
+
+# Model checkpoints (hosted on HuggingFace: JackertheHacker/QuaverAR-v8-70M)
+checkpoints/
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db

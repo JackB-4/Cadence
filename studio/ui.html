@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QuaverAR Studio · 4K Map & Mapset Generator</title>
+<style>
+  :root {
+    --bg: #070b12;
+    --surface: #0e1522;
+    --surface-2: #141e30;
+    --surface-3: #1b2840;
+    --border: rgba(148, 179, 232, 0.16);
+    --border-hi: rgba(96, 165, 250, 0.45);
+    --text: #eef4ff;
+    --muted: #8ea1c0;
+    --dim: #5d708f;
+    --blue: #4f9cff;
+    --cyan: #22d3ee;
+    --green: #34d399;
+    --pink: #f472b6;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text); font-family: var(--sans);
+    background:
+      radial-gradient(900px 420px at 15% -10%, rgba(79,156,255,.16), transparent 60%),
+      radial-gradient(750px 380px at 88% -8%, rgba(34,211,238,.12), transparent 60%),
+      var(--bg);
+  }
+  .shell { max-width: 1040px; margin: 0 auto; padding: 22px 20px 48px; }
+
+  /* Header */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    flex-wrap: wrap; margin-bottom: 20px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--blue), var(--cyan));
+    color: #06101d; font-weight: 900; font-size: 16px; letter-spacing: -.03em;
+    box-shadow: 0 8px 24px rgba(79,156,255,.32);
+  }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
+  .brand .sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+    border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+  }
+  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+  .pill.ok { color: var(--text); border-color: rgba(52,211,153,.35); }
+  .pill.ok .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .pill.busy { color: var(--cyan); border-color: rgba(34,211,238,.45); }
+  .pill.busy .dot { background: var(--cyan); animation: pulse 1s infinite; }
+
+  /* Model download banner */
+  .dl-banner {
+    display: none; margin-bottom: 16px; padding: 12px 16px; border-radius: 12px;
+    background: rgba(14,21,34,.92); border: 1px solid rgba(34,211,238,.4);
+  }
+  .dl-row { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; margin-bottom: 8px; }
+  .bar-track { height: 7px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+  .bar-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--blue), var(--cyan), var(--green));
+    transition: width .25s ease;
+  }
+
+  /* Main Studio Card */
+  .grid-main { display: grid; grid-template-columns: 1.05fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .grid-main { grid-template-columns: 1fr; } }
+  .card {
+    background: rgba(14, 21, 34, 0.88);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.34);
+  }
+  .card-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 14px;
+  }
+  .card-hdr h2 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: .01em; }
+  .step-num {
+    display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px;
+    background: rgba(79,156,255,.16); color: var(--blue); font-size: 11.5px; font-weight: 800;
+    margin-right: 7px;
+  }
+
+  /* Drop Zone */
+  .drop-zone {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; min-height: 175px; padding: 24px 16px; border-radius: 13px;
+    border: 1.5px dashed var(--border); background: rgba(7,11,18,.65);
+    cursor: pointer; transition: all .16s ease;
+  }
+  .drop-zone:hover, .drop-zone.drag {
+    border-color: var(--cyan); background: rgba(34,211,238,.06);
+  }
+  .drop-zone.has-file { border-style: solid; border-color: rgba(52,211,153,.45); }
+  .drop-zone input { display: none; }
+  .drop-icon { font-size: 32px; margin-bottom: 8px; }
+  .drop-name { font-size: 14px; font-weight: 700; word-break: break-word; }
+  .drop-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .preview-audio {
+    width: 100%; height: 36px; margin-top: 12px; border-radius: 8px; display: none;
+  }
+  .meta-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .field input[type="text"], .field input[type="number"] {
+    width: 100%; padding: 8px 10px; border-radius: 9px; font-size: 13px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    font-family: var(--sans); outline: none;
+  }
+  .field input:focus { border-color: var(--blue); }
+
+  /* Mode Switcher */
+  .seg {
+    display: inline-flex; padding: 3px; border-radius: 10px;
+    background: var(--bg); border: 1px solid var(--border); gap: 3px;
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted); padding: 6px 12px;
+    border-radius: 7px; font-size: 12px; font-weight: 650; cursor: pointer; transition: all .14s;
+  }
+  .seg button.active { background: var(--surface-3); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+
+  /* Presets & Slider */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .chip {
+    padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 650;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    cursor: pointer; transition: all .12s;
+  }
+  .chip:hover { color: var(--text); border-color: var(--cyan); }
+  .diff-display {
+    display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px;
+  }
+  .diff-val { font-family: var(--mono); font-size: 26px; font-weight: 800; color: var(--cyan); }
+  input[type="range"] {
+    width: 100%; accent-color: var(--cyan); height: 6px; cursor: pointer;
+  }
+  .tier-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 6px;
+  }
+  .tier-card {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px;
+  }
+  .tier-card .tname { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .04em; }
+  .tier-card input {
+    width: 100%; background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 7px; padding: 6px 7px; font-family: var(--mono);
+    font-size: 14px; font-weight: 700; text-align: center;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    padding: 9px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 650;
+    cursor: pointer; text-decoration: none; transition: all .14s ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--border-hi); transform: translateY(-1px); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn.primary {
+    background: linear-gradient(135deg, var(--blue), #2563eb);
+    border-color: rgba(96,165,250,.55); color: #fff;
+    box-shadow: 0 8px 22px rgba(79,156,255,.28);
+  }
+  .btn.quaver {
+    background: linear-gradient(135deg, #059669, #10b981);
+    border-color: rgba(52,211,153,.5); color: #fff;
+  }
+  .btn.osu {
+    background: linear-gradient(135deg, #db2777, #ec4899);
+    border-color: rgba(244,114,182,.55); color: #fff;
+  }
+  .btn.gen-big { width: 100%; padding: 13px 18px; font-size: 14.5px; font-weight: 750; margin-top: 16px; }
+  .btn.sm { padding: 7px 11px; font-size: 12px; border-radius: 8px; }
+
+  /* Progress Box */
+  .prog-box {
+    display: none; margin-top: 14px; padding: 13px 15px; border-radius: 12px;
+    background: rgba(7,11,18,.88); border: 1px solid rgba(79,156,255,.4);
+  }
+  .prog-box.done { border-color: rgba(52,211,153,.5); }
+  .prog-box.error { border-color: rgba(248,113,113,.55); }
+  .prog-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 9px; }
+  .prog-title { font-size: 13px; font-weight: 700; }
+  .prog-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .prog-num { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--cyan); }
+  .prog-steps { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; margin-top: 9px; }
+  .pstep {
+    font-size: 10.5px; font-weight: 600; color: var(--dim); padding: 4px 7px; border-radius: 6px;
+    background: var(--surface); border: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .pstep.active { color: var(--text); border-color: var(--blue); background: rgba(79,156,255,.12); }
+  .pstep.done { color: var(--green); border-color: rgba(52,211,153,.35); }
+
+  /* Result Card */
+  .result-card { display: none; margin-top: 16px; }
+  .action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .stat-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+  @media (max-width: 720px) { .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+  }
+  .stat .l { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .stat .v { font-size: 17px; font-weight: 800; font-family: var(--mono); margin-top: 3px; }
+  .stat .s { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .viz-grid { display: grid; grid-template-columns: 280px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 720px) { .viz-grid { grid-template-columns: 1fr; } }
+  canvas.roll {
+    width: 280px; height: 400px; display: block; border-radius: 12px;
+    background: #05080f; border: 1px solid var(--border);
+  }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 99; display: none;
+    background: var(--surface-3); border: 1px solid var(--cyan); color: var(--text);
+    padding: 11px 16px; border-radius: 11px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 12px 30px rgba(0,0,0,.5); max-width: 440px;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.35); border-top-color: #fff;
+    animation: spin .7s linear infinite; display: inline-block;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">Q8</div>
+      <div>
+        <h1>QuaverAR Studio</h1>
+        <div class="sub">AI 4K Rhythm Map &amp; Full Mapset Generator · Quaver &amp; osu!mania</div>
+      </div>
+    </div>
+    <div class="badges">
+      <span id="hwPill" class="pill"><span class="dot"></span>Detecting hardware…</span>
+      <span id="modelPill" class="pill"><span class="dot"></span>Checking model…</span>
+    </div>
+  </header>
+
+  <div id="dlBanner" class="dl-banner">
+    <div class="dl-row">
+      <strong id="dlText">Downloading QuaverAR v8 (70M) from HuggingFace…</strong>
+      <span id="dlPct" style="font-family:var(--mono);color:var(--cyan);">0%</span>
+    </div>
+    <div class="bar-track"><div id="dlFill" class="bar-fill"></div></div>
+  </div>
+
+  <div class="grid-main">
+    <!-- Step 1: Drop Song -->
+    <section class="card">
+      <div class="card-hdr">
+        <h2><span class="step-num">1</span>Drop Your Song</h2>
+        <span class="sub" style="font-size:11.5px;color:var(--muted);">MP3 · WAV · OGG · FLAC · OPUS · M4A</span>
+      </div>
+      <label id="dropZone" class="drop-zone" for="songInput">
+        <input id="songInput" type="file" accept=".mp3,.wav,.ogg,.opus,.flac,.m4a,audio/*" />
+        <div class="drop-icon">🎵</div>
+        <div id="dropName" class="drop-name">Drag &amp; drop an audio file here</div>
+        <div id="dropSub" class="drop-sub">or click to browse from your computer</div>
+      </label>
+      <audio id="localAudio" class="preview-audio" controls></audio>
+      <div class="meta-row">
+        <label class="field">Artist (optional)<input id="inArtist" type="text" placeholder="Auto-detected from filename" /></label>
+        <label class="field">Title (optional)<input id="inTitle" type="text" placeholder="Auto-detected from filename" /></label>
+      </div>
+    </section>
+
+    <!-- Step 2: Mode & Difficulty -->
+    <section class="card">
+      <div class="card-hdr">
+        <h2><span class="step-num">2</span>Pick Difficulty</h2>
+        <div class="seg">
+          <button id="mSingle" class="active" onclick="setMode('single')">Single Map</button>
+          <button id="mMapset" onclick="setMode('mapset')">4-Diff Mapset</button>
+        </div>
+      </div>
+
+      <div id="singlePane">
+        <div class="chips">
+          <span class="chip" onclick="setDiff(6)">Beginner 6★</span>
+          <span class="chip" onclick="setDiff(11)">Normal 11★</span>
+          <span class="chip" onclick="setDiff(15)">Hard 15★</span>
+          <span class="chip" onclick="setDiff(20)">Insane 20★</span>
+          <span class="chip" onclick="setDiff(25)">Expert 25★</span>
+        </div>
+        <div class="diff-display">
+          <span style="font-size:12.5px;color:var(--muted);font-weight:600;">Target Difficulty</span>
+          <span id="diffReadout" class="diff-val">15.0★</span>
+        </div>
+        <input id="diffSlider" type="range" min="1" max="30" step="0.5" value="15" oninput="setDiff(this.value)" />
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:4px;">
+          <span>1★ Chill</span><span>15★ Standard</span><span>30★ Dan / Vibro</span>
+        </div>
+      </div>
+
+      <div id="mapsetPane" style="display:none;">
+        <div class="chips">
+          <span class="chip" onclick="setSpread(4,8,12,16)">Casual (4 / 8 / 12 / 16★)</span>
+          <span class="chip" onclick="setSpread(6,11,16,22)">Standard (6 / 11 / 16 / 22★)</span>
+          <span class="chip" onclick="setSpread(12,17,22,27)">Pro (12 / 17 / 22 / 27★)</span>
+        </div>
+        <div class="tier-grid">
+          <div class="tier-card"><div class="tname">Easy ★</div><input id="t0" type="number" min="1" max="30" step="0.5" value="6" /></div>
+          <div class="tier-card"><div class="tname">Normal ★</div><input id="t1" type="number" min="1" max="30" step="0.5" value="11" /></div>
+          <div class="tier-card"><div class="tname">Hard ★</div><input id="t2" type="number" min="1" max="30" step="0.5" value="16" /></div>
+          <div class="tier-card"><div class="tname">Insane ★</div><input id="t3" type="number" min="1" max="30" step="0.5" value="22" /></div>
+        </div>
+      </div>
+
+      <button id="btnGen" class="btn primary gen-big" onclick="generate()">⚡ Generate 4K Map</button>
+
+      <div id="progBox" class="prog-box">
+        <div class="prog-head">
+          <div style="min-width:0;">
+            <div id="pStage" class="prog-title">Starting…</div>
+            <div id="pDetail" class="prog-sub">Preparing audio pipeline</div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div id="pPct" class="prog-num">0%</div>
+            <div id="pTime" style="font-family:var(--mono);font-size:11px;color:var(--muted);">0.0s</div>
+          </div>
+        </div>
+        <div class="bar-track"><div id="pFill" class="bar-fill"></div></div>
+        <div id="pSteps" class="prog-steps"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Step 3: Result, Export & Direct Import -->
+  <section id="resultCard" class="card result-card">
+    <div class="card-hdr" style="flex-wrap:wrap;">
+      <h2 id="resTitle" style="font-size:16px;">Generated Chart</h2>
+      <div id="tierTabs" class="seg" style="display:none;"></div>
+    </div>
+
+    <div class="action-bar">
+      <a id="dlQp" class="btn quaver" href="#">🎮 Download .qp (Quaver)</a>
+      <a id="dlOsz" class="btn osu" href="#">🎯 Download .osz (osu!mania)</a>
+      <button id="btnImpQ" class="btn" onclick="directImport('quaver')">📥 Import to Quaver</button>
+      <button id="btnImpO" class="btn" onclick="directImport('osu')">📥 Import to osu!</button>
+      <a id="dlQua" class="btn sm" href="#">⬇ .qua</a>
+      <a id="dlOsu" class="btn sm" href="#">⬇ .osu</a>
+    </div>
+
+    <div id="statRow" class="stat-row"></div>
+
+    <div class="viz-grid">
+      <canvas id="rollCanvas" class="roll" width="280" height="400"></canvas>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <audio id="resAudio" style="width:100%;height:38px;" controls></audio>
+        <label class="field">
+          <div style="display:flex;justify-content:space-between;">
+            <span>Timeline Preview</span><span id="vTime" style="font-family:var(--mono);color:var(--cyan);">0:00.0</span>
+          </div>
+          <input id="scrub" type="range" min="0" max="1000" value="0" oninput="scrubTo(Number(this.value))" />
+        </label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span style="font-size:12px;color:var(--muted);">Scroll Speed</span>
+          <div class="seg">
+            <button onclick="setSpeed(1.2,this)">Slow</button>
+            <button class="active" onclick="setSpeed(2.0,this)">Normal</button>
+            <button onclick="setSpeed(3.0,this)">Fast</button>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.55;">
+          Generated with <b>QuaverAR v8 (70M)</b> using sliding-window ring-KV attention &amp; Audio-CFG for consistent full-song musicality. Both <b>.qp</b> (Quaver) and <b>.osz</b> (osu!mania 4K) include synced playable audio.
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+let selectedFile = null;
+let localObjUrl = null;
+let mode = "single";
+let lastRes = null;
+let curPreview = null;
+let curMs = 0;
+let scrollMult = 2.0;
+let rafId = null;
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.style.display = "none", 4200);
+}
+
+function setMode(m) {
+  mode = m;
+  document.getElementById("mSingle").classList.toggle("active", m === "single");
+  document.getElementById("mMapset").classList.toggle("active", m === "mapset");
+  document.getElementById("singlePane").style.display = m === "single" ? "block" : "none";
+  document.getElementById("mapsetPane").style.display = m === "mapset" ? "block" : "none";
+  document.getElementById("btnGen").textContent = m === "mapset" ? "⚡ Generate 4-Diff Mapset" : "⚡ Generate 4K Map";
+}
+function setDiff(v) {
+  const n = Math.max(1, Math.min(30, Number(v) || 15));
+  document.getElementById("diffSlider").value = n;
+  document.getElementById("diffReadout").textContent = n.toFixed(1) + "★";
+}
+function setSpread(a, b, c, d) {
+  document.getElementById("t0").value = a;
+  document.getElementById("t1").value = b;
+  document.getElementById("t2").value = c;
+  document.getElementById("t3").value = d;
+}
+
+// Drag & Drop File Handling
+const dz = document.getElementById("dropZone");
+const fi = document.getElementById("songInput");
+function attachFile(f) {
+  if (!f) return;
+  selectedFile = f;
+  dz.classList.add("has-file");
+  document.getElementById("dropName").textContent = f.name;
+  document.getElementById("dropSub").textContent = `${(f.size / 1e6).toFixed(2)} MB · Ready to generate`;
+  if (localObjUrl) URL.revokeObjectURL(localObjUrl);
+  localObjUrl = URL.createObjectURL(f);
+  const au = document.getElementById("localAudio");
+  au.src = localObjUrl;
+  au.style.display = "block";
+}
+fi.addEventListener("change", () => attachFile(fi.files[0]));
+["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("drag"); }));
+["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("drag"); }));
+dz.addEventListener("drop", e => { if (e.dataTransfer.files[0]) attachFile(e.dataTransfer.files[0]); });
+
+// Poll health + HF download status
+async function pollHealth() {
+  try {
+    const r = await fetch("/api/health", { cache: "no-store" });
+    if (!r.ok) return;
+    const h = await r.json();
+    const hw = document.getElementById("hwPill");
+    hw.className = "pill ok";
+    hw.innerHTML = `<span class="dot"></span>${h.hardware.label}`;
+
+    const mp = document.getElementById("modelPill");
+    const dl = document.getElementById("dlBanner");
+    if (h.model.status === "ready") {
+      mp.className = "pill ok";
+      mp.innerHTML = `<span class="dot"></span>QuaverAR v8 Ready`;
+      dl.style.display = "none";
+    } else if (h.model.status === "downloading") {
+      mp.className = "pill busy";
+      mp.innerHTML = `<span class="dot"></span>Downloading Model (${Math.round(h.model.pct)}%)`;
+      dl.style.display = "block";
+      document.getElementById("dlText").textContent = h.model.detail;
+      document.getElementById("dlPct").textContent = `${Math.round(h.model.pct)}%`;
+      document.getElementById("dlFill").style.width = `${h.model.pct}%`;
+      setTimeout(pollHealth, 700);
+    } else if (h.model.status === "error") {
+      mp.className = "pill";
+      mp.innerHTML = `<span class="dot" style="background:var(--red);"></span>Model Error`;
+      dl.style.display = "none";
+    } else {
+      setTimeout(pollHealth, 800);
+    }
+
+    const qBtn = document.getElementById("btnImpQ");
+    const oBtn = document.getElementById("btnImpO");
+    if (h.games && h.games.quaver && h.games.quaver.installed) {
+      qBtn.textContent = "📥 Import to Quaver ✓";
+    }
+    if (h.games && h.games.osu && h.games.osu.installed) {
+      oBtn.textContent = `📥 Import to ${h.games.osu.variant || "osu!"} ✓`;
+    }
+  } catch (_) {
+    setTimeout(pollHealth, 1200);
+  }
+}
+pollHealth();
+
+function renderProgSteps(steps, idx, done) {
+  document.getElementById("pSteps").innerHTML = (steps || []).map((s, i) => {
+    const cls = done || i < idx ? "done" : (i === idx ? "active" : "");
+    return `<div class="pstep ${cls}">${done || i < idx ? "✓ " : ""}${s}</div>`;
+  }).join("");
+}
+
+async function generate() {
+  if (!selectedFile) { toast("Drop or choose an audio file first!"); return; }
+  const btn = document.getElementById("btnGen");
+  const pbox = document.getElementById("progBox");
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spin"></span> Generating…`;
+  pbox.style.display = "block";
+  pbox.className = "prog-box";
+
+  const t0 = performance.now();
+  let lastPct = 3;
+  let lastIdx = 0;
+  let done = false;
+  const defSteps = mode === "mapset"
+    ? ["Beat Tracking", "Audio Encoding", "Generate 4 Diffs", "Export .qp & .osz"]
+    : ["Beat Tracking", "Audio Encoding", "Generate 4K Map", "Export .qp & .osz"];
+  renderProgSteps(defSteps, 0, false);
+
+  const tick = setInterval(() => {
+    if (done) return;
+    document.getElementById("pTime").textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s";
+    const cap = [20, 44, 90, 96][Math.min(lastIdx, 3)];
+    if (lastPct < cap) {
+      lastPct = Math.min(cap, lastPct + 0.14);
+      document.getElementById("pFill").style.width = lastPct.toFixed(1) + "%";
+      document.getElementById("pPct").textContent = Math.round(lastPct) + "%";
+    }
+  }, 120);
+
+  const poll = setInterval(async () => {
+    if (done) return;
+    try {
+      const r = await fetch("/api/progress", { cache: "no-store" });
+      if (!r.ok) return;
+      const p = await r.json();
+      if (p.active) {
+        lastPct = Math.max(lastPct, Number(p.pct) || 0);
+        lastIdx = Math.max(lastIdx, Number(p.stage_idx) || 0);
+        document.getElementById("pStage").textContent = p.stage || "Generating…";
+        document.getElementById("pDetail").textContent = p.detail || "";
+        document.getElementById("pFill").style.width = lastPct.toFixed(1) + "%";
+        document.getElementById("pPct").textContent = Math.round(lastPct) + "%";
+        renderProgSteps(p.steps && p.steps.length ? p.steps : defSteps, lastIdx, false);
+      }
+    } catch (_) {}
+  }, 240);
+
+  try {
+    const params = {
+      mode,
+      diff: Number(document.getElementById("diffSlider").value),
+      artist: document.getElementById("inArtist").value,
+      title: document.getElementById("inTitle").value,
+    };
+    if (mode === "mapset") {
+      params.mapset_tiers = [
+        { name: "Easy", diff: Number(document.getElementById("t0").value) || 6 },
+        { name: "Normal", diff: Number(document.getElementById("t1").value) || 11 },
+        { name: "Hard", diff: Number(document.getElementById("t2").value) || 16 },
+        { name: "Insane", diff: Number(document.getElementById("t3").value) || 22 },
+      ];
+    }
+    const fd = new FormData();
+    fd.append("file", selectedFile);
+    fd.append("params", JSON.stringify(params));
+    const resp = await fetch("/api/generate", { method: "POST", body: fd });
+    const d = await resp.json();
+    done = true;
+    if (!resp.ok || d.error) {
+      pbox.className = "prog-box error";
+      document.getElementById("pStage").textContent = "Generation failed";
+      document.getElementById("pDetail").textContent = d.error || resp.statusText;
+      toast("Error: " + (d.error || resp.statusText));
+      return;
+    }
+    pbox.className = "prog-box done";
+    document.getElementById("pStage").textContent = mode === "mapset" ? "4-Difficulty Mapset Ready!" : "Map Ready!";
+    document.getElementById("pDetail").textContent = `Finished in ${d.elapsed_s}s · ${d.device}`;
+    document.getElementById("pFill").style.width = "100%";
+    document.getElementById("pPct").textContent = "100%";
+    document.getElementById("pTime").textContent = d.elapsed_s + "s";
+    renderProgSteps(defSteps, 4, true);
+    showResult(d);
+    pollHealth();
+  } catch (e) {
+    done = true;
+    pbox.className = "prog-box error";
+    document.getElementById("pStage").textContent = "Error";
+    document.getElementById("pDetail").textContent = String(e);
+    toast("Error: " + e);
+  } finally {
+    done = true;
+    clearInterval(tick);
+    clearInterval(poll);
+    btn.disabled = false;
+    btn.textContent = mode === "mapset" ? "⚡ Generate 4-Diff Mapset" : "⚡ Generate 4K Map";
+  }
+}
+
+function showResult(d) {
+  lastRes = d;
+  const card = document.getElementById("resultCard");
+  card.style.display = "block";
+  document.getElementById("resTitle").textContent = d.display_title;
+  document.getElementById("dlQp").href = `/api/download/${d.gen_id}/qp`;
+  document.getElementById("dlOsz").href = `/api/download/${d.gen_id}/osz`;
+  document.getElementById("dlQua").href = `/api/download/${d.gen_id}/qua`;
+  document.getElementById("dlOsu").href = `/api/download/${d.gen_id}/osu`;
+
+  const ap = document.getElementById("resAudio");
+  ap.src = `/api/audio/${d.gen_id}`;
+  curMs = 0;
+
+  const tabs = document.getElementById("tierTabs");
+  if (d.charts && d.charts.length > 1) {
+    tabs.style.display = "inline-flex";
+    tabs.innerHTML = d.charts.map((c, i) =>
+      `<button class="${i === 2 ? 'active' : ''}" onclick="pickTier(${i})">${c.tier_name} ${c.actual_diff}★</button>`
+    ).join("");
+    pickTier(Math.min(2, d.charts.length - 1));
+  } else {
+    tabs.style.display = "none";
+    tabs.innerHTML = "";
+    renderStats(d.actual_diff, d.target_diff, d.notes, d.actual_ln, d.left_hand_pct, d.bpm);
+    curPreview = d.preview;
+    document.getElementById("scrub").max = curPreview.duration_ms;
+    document.getElementById("scrub").value = 0;
+    drawRoll();
+  }
+  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function pickTier(idx) {
+  if (!lastRes || !lastRes.charts || !lastRes.charts[idx]) return;
+  const c = lastRes.charts[idx];
+  document.querySelectorAll("#tierTabs button").forEach((b, i) => b.classList.toggle("active", i === idx));
+  document.getElementById("dlQua").href = `/api/download/${lastRes.gen_id}/qua?idx=${idx}`;
+  document.getElementById("dlOsu").href = `/api/download/${lastRes.gen_id}/osu?idx=${idx}`;
+  renderStats(c.actual_diff, c.target_diff, c.notes, c.actual_ln, c.left_hand_pct, lastRes.bpm);
+  curPreview = c.preview;
+  document.getElementById("scrub").max = curPreview.duration_ms;
+  drawRoll();
+}
+
+function renderStats(actual, target, notes, ln, left, bpm) {
+  const err = Math.abs(actual - target);
+  const col = err <= 1.5 ? "var(--green)" : "var(--amber)";
+  document.getElementById("statRow").innerHTML = `
+    <div class="stat"><div class="l">Difficulty</div><div class="v" style="color:${col}">${actual}★</div><div class="s">Target ${target}★</div></div>
+    <div class="stat"><div class="l">Total Notes</div><div class="v">${notes.toLocaleString()}</div><div class="s">4-Key</div></div>
+    <div class="stat"><div class="l">Long Notes</div><div class="v">${ln}%</div><div class="s">Auto-LN</div></div>
+    <div class="stat"><div class="l">Hand Balance</div><div class="v">${left}% / ${(100 - left).toFixed(0)}%</div><div class="s">Left / Right</div></div>
+    <div class="stat"><div class="l">Tempo</div><div class="v">${bpm}</div><div class="s">BPM</div></div>
+  `;
+}
+
+async function directImport(game) {
+  if (!lastRes) return;
+  try {
+    const r = await fetch(`/api/import/${lastRes.gen_id}/${game}`, { method: "POST" });
+    const d = await r.json();
+    toast(d.message || (d.ok ? "Imported!" : "Import failed."));
+  } catch (e) {
+    toast("Import error: " + e);
+  }
+}
+
+// 4K Scrolling Piano Roll Visualizer
+function setSpeed(s, btn) {
+  scrollMult = s;
+  btn.parentElement.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  drawRoll();
+}
+function fmtTime(ms) {
+  const s = Math.max(0, ms / 1000);
+  const m = Math.floor(s / 60);
+  return `${m}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+}
+function scrubTo(ms) {
+  curMs = ms;
+  const ap = document.getElementById("resAudio");
+  if (ap && ap.src) ap.currentTime = ms / 1000;
+  drawRoll();
+}
+function drawRoll() {
+  const cv = document.getElementById("rollCanvas");
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  ctx.fillStyle = "#05080f";
+  ctx.fillRect(0, 0, W, H);
+  if (!curPreview) return;
+
+  const laneW = W / 4;
+  const hitY = H - 46;
+  const pxPerMs = 0.22 * scrollMult;
+  const colors = ["#60a5fa", "#22d3ee", "#22d3ee", "#60a5fa"];
+
+  // Lane dividers + hit bar
+  ctx.strokeStyle = "rgba(148,179,232,0.12)";
+  for (let i = 1; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo(i * laneW, 0); ctx.lineTo(i * laneW, H); ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(255,255,255,0.08)";
+  ctx.fillRect(0, hitY - 4, W, 8);
+  ctx.fillStyle = "rgba(34,211,238,0.85)";
+  ctx.fillRect(0, hitY - 1, W, 2);
+
+  const winMs = (hitY + 60) / pxPerMs;
+  for (const o of curPreview.objects) {
+    const endT = o.e > o.t ? o.e : o.t;
+    if (endT < curMs - 250 || o.t > curMs + winMs) continue;
+    const x = (o.l - 1) * laneW + 7;
+    const nw = laneW - 14;
+    const y0 = hitY - (o.t - curMs) * pxPerMs;
+    const col = colors[(o.l - 1) % 4];
+    if (o.e > o.t) {
+      const y1 = hitY - (o.e - curMs) * pxPerMs;
+      ctx.fillStyle = col + "44";
+      ctx.fillRect(x + 7, Math.min(y0, y1), nw - 14, Math.abs(y0 - y1));
+      ctx.fillStyle = col;
+      ctx.fillRect(x + 5, y1 - 3, nw - 10, 6);
+    }
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.roundRect(x, y0 - 7, nw, 14, 4);
+    ctx.fill();
+  }
+  document.getElementById("vTime").textContent = fmtTime(curMs);
+  document.getElementById("scrub").value = Math.min(curPreview.duration_ms, curMs);
+}
+
+const apEl = document.getElementById("resAudio");
+function animLoop() {
+  if (!apEl.paused && !apEl.ended) {
+    curMs = apEl.currentTime * 1000;
+    drawRoll();
+    rafId = requestAnimationFrame(animLoop);
+  }
+}
+apEl.addEventListener("play", () => { cancelAnimationFrame(rafId); animLoop(); });
+apEl.addEventListener("seeked", () => { curMs = apEl.currentTime * 1000; drawRoll(); });
+</script>
+</body>
+</html>

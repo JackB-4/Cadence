@@ -1,0 +1,1860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>QuaverAR Studio — Training &amp; 4K Map Lab</title>
+<style>
+  :root {
+    --bg: #080b11;
+    --surface: #0f141e;
+    --surface-2: #151c29;
+    --surface-3: #1b2435;
+    --border: #232e42;
+    --border-soft: #1a2333;
+    --text: #eef3fb;
+    --muted: #8b9bb4;
+    --dim: #5d6e87;
+    --blue: #4f9cff;
+    --blue-bg: rgba(79,156,255,.13);
+    --green: #34d399;
+    --green-bg: rgba(52,211,153,.13);
+    --violet: #a78bfa;
+    --violet-bg: rgba(167,139,250,.13);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251,191,36,.13);
+    --red: #f87171;
+    --red-bg: rgba(248,113,113,.13);
+    --cyan: #22d3ee;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 13.5px; line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+  .dim { color: var(--dim); }
+
+  /* Topbar */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 12px 24px;
+    background: rgba(8,11,17,.88); backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .logo {
+    width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--blue), var(--violet));
+    display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff;
+    box-shadow: 0 4px 16px rgba(79,156,255,.28);
+  }
+  .brand-title { font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+  .brand-sub { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .nav-tabs {
+    display: inline-flex; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 3px; gap: 3px;
+  }
+  .nav-tabs button {
+    border: 0; background: transparent; color: var(--muted); cursor: pointer;
+    padding: 6px 14px; border-radius: 7px; font-weight: 600; font-size: 12.5px;
+    transition: all .14s ease;
+  }
+  .nav-tabs button:hover { color: var(--text); }
+  .nav-tabs button.active { background: var(--surface-3); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+
+  .top-right { display: flex; align-items: center; gap: 10px; }
+  .state-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--surface);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .state-pill.running { border-color: rgba(52,211,153,.35); background: var(--green-bg); color: var(--green); }
+  .state-pill.running .dot { background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 1.8s infinite; }
+  .state-pill.paused { border-color: rgba(251,191,36,.35); background: var(--amber-bg); color: var(--amber); }
+  .state-pill.paused .dot { background: var(--amber); }
+  .state-pill.completed { border-color: rgba(79,156,255,.35); background: var(--blue-bg); color: var(--blue); }
+  .state-pill.completed .dot { background: var(--blue); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* Buttons */
+  .btn, button.btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 7px 13px; border-radius: var(--radius-sm); font-size: 12.5px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    cursor: pointer; transition: all .13s ease; text-decoration: none; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-3); border-color: #32425e; text-decoration: none; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #06101e; }
+  .btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  .btn.green { background: var(--green-bg); border-color: rgba(52,211,153,.4); color: var(--green); }
+  .btn.green:hover:not(:disabled) { background: rgba(52,211,153,.22); }
+  .btn.amber { background: var(--amber-bg); border-color: rgba(251,191,36,.4); color: var(--amber); }
+  .btn.red { background: var(--red-bg); border-color: rgba(248,113,113,.4); color: var(--red); }
+  .btn.sm { padding: 5px 10px; font-size: 11.5px; }
+
+  /* Layout */
+  .container { max-width: 1380px; margin: 0 auto; padding: 18px 24px 48px; }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border-soft);
+    border-radius: var(--radius); padding: 16px 18px;
+  }
+  .tab-pane > .card + .card { margin-top: 14px; }
+  .grid-2 > .card { min-width: 0; display: flex; flex-direction: column; }
+  .grid-2 .card-head { flex: 1; flex-direction: column; align-items: flex-start; justify-content: flex-start; }
+  .chart-controls, .help-heading { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .help-button {
+    width: 22px; height: 22px; flex: none; padding: 0; border-radius: 50%; cursor: pointer;
+    background: transparent; border: 1px solid var(--border); color: var(--muted); font-weight: 700;
+  }
+  .help-button:hover, .help-button:focus-visible { border-color: var(--blue); color: var(--text); }
+  #metricHelp {
+    width: min(430px, calc(100vw - 32px)); max-height: 85vh; padding: 22px; overflow: auto;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius);
+  }
+  #metricHelp::backdrop { background: rgba(0,0,0,.60); }
+  #metricHelp h2 { font-size: 16px; margin: 0; }
+  #metricHelp dl { margin: 16px 0; }
+  #metricHelp dt { font-weight: 650; }
+  #metricHelp dd { margin: 2px 0 12px; color: var(--muted); line-height: 1.5; }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .card-head h2 { margin: 0; font-size: 13.5px; font-weight: 650; letter-spacing: -.01em; }
+
+  /* Pipeline Hero */
+  .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  .hero-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .overall-meta { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; margin-bottom: 7px; flex-wrap: wrap; gap: 8px; }
+  .overall-bar {
+    height: 12px; background: var(--surface-3); border-radius: 999px; overflow: hidden;
+    display: flex; border: 1px solid var(--border);
+  }
+  .overall-pre { background: linear-gradient(90deg, #3b82f6, var(--blue)); height: 100%; transition: width .4s ease; }
+  .overall-sft { background: linear-gradient(90deg, #10b981, var(--green)); height: 100%; transition: width .4s ease; }
+
+  .stage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+  .stage-box {
+    background: var(--surface-2); border: 1px solid var(--border-soft);
+    border-radius: 10px; padding: 13px 15px; transition: border-color .2s;
+  }
+  .stage-box.active-pre { border-color: rgba(79,156,255,.55); box-shadow: 0 0 0 1px rgba(79,156,255,.15) inset; }
+  .stage-box.active-sft { border-color: rgba(52,211,153,.55); box-shadow: 0 0 0 1px rgba(52,211,153,.15) inset; }
+  .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .stage-name { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .tag {
+    font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    text-transform: uppercase; letter-spacing: .04em; background: var(--surface-3); color: var(--muted);
+  }
+  .tag.blue { background: var(--blue-bg); color: var(--blue); }
+  .tag.green { background: var(--green-bg); color: var(--green); }
+  .tag.violet { background: var(--violet-bg); color: var(--violet); }
+  .stage-sub { font-size: 11.5px; color: var(--muted); margin-bottom: 9px; }
+  .mini-bar { height: 7px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+  .mini-fill { height: 100%; border-radius: 999px; transition: width .4s ease; }
+  .stage-foot { display: flex; justify-content: space-between; margin-top: 7px; font-size: 11.5px; color: var(--muted); }
+
+  /* Config Drawer */
+  .cfg-drawer {
+    margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-soft);
+    display: none;
+  }
+  .cfg-drawer.open { display: block; }
+  .cfg-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .fld { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; color: var(--muted); }
+  .fld .fval { color: var(--text); font-weight: 600; float: right; font-family: var(--mono); }
+  input[type="text"], input[type="number"], select {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; font-size: 12.5px;
+    outline: none;
+  }
+  input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--blue); }
+  input[type="range"] { width: 100%; accent-color: var(--blue); cursor: pointer; }
+
+  /* KPI Grid */
+  .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--border-soft);
+    border-radius: var(--radius); padding: 12px 14px;
+  }
+  .kpi-lbl { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+  .kpi-val { font-size: 19px; font-weight: 700; margin-top: 4px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hw-bar { height: 4px; background: var(--surface-3); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+  .hw-bar > div { height: 100%; background: var(--blue); border-radius: 999px; transition: width .35s; }
+
+  /* Charts & Two-Column Grid */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+  .seg {
+    display: inline-flex; background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 7px; padding: 2px; gap: 2px;
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted); cursor: pointer;
+    padding: 4px 8px; border-radius: 5px; font-size: 11px; font-weight: 600;
+  }
+  .seg button.active { background: var(--surface-3); color: var(--text); }
+  .chart-box { position: relative; width: 100%; height: 240px; }
+  canvas.chart { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  .chart-tip {
+    position: absolute; display: none; pointer-events: none; z-index: 10;
+    background: rgba(11,16,25,.95); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 11.5px; min-width: 165px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.5);
+  }
+  .tip-head { font-weight: 700; margin-bottom: 5px; color: var(--text); font-family: var(--mono); }
+  .tip-row { display: flex; justify-content: space-between; gap: 12px; margin: 2px 0; color: var(--muted); }
+  .tip-row b { color: var(--text); font-family: var(--mono); }
+  .tip-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
+
+  /* Log Box */
+  .log-box {
+    background: var(--bg); border: 1px solid var(--border-soft); border-radius: 9px;
+    padding: 11px 13px; height: 240px; overflow-y: auto;
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #b7c6dd;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .ckpt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ckpt-chip {
+    font-size: 11px; font-family: var(--mono); padding: 3px 8px; border-radius: 6px;
+    background: var(--surface-2); border: 1px solid var(--border-soft); color: var(--muted);
+  }
+
+  /* Test Studio */
+  .studio-grid { display: grid; grid-template-columns: 390px 1fr; gap: 14px; }
+  .song-list {
+    margin-top: 9px; height: 270px; overflow-y: auto;
+    border: 1px solid var(--border-soft); border-radius: 9px; background: var(--bg);
+  }
+  .song-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px; border-bottom: 1px solid var(--border-soft); cursor: pointer;
+    transition: background .1s;
+  }
+  .song-row:hover { background: var(--surface-2); }
+  .song-row.selected { background: var(--blue-bg); border-left: 3px solid var(--blue); }
+  .song-row-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+  .row-play {
+    width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    cursor: pointer; font-size: 10px; padding: 0; transition: all .14s;
+  }
+  .row-play:hover { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .row-play.playing { background: var(--cyan); border-color: var(--cyan); color: #08101c; }
+  .val-preview {
+    margin-top: 10px; padding: 10px 12px; border-radius: 9px;
+    background: var(--bg); border: 1px solid var(--border-soft);
+  }
+  .val-preview-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px;
+  }
+  .val-preview-lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--cyan); }
+  .val-preview-title { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .val-preview audio { width: 100%; height: 34px; display: block; border-radius: 7px; }
+  .song-title { font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .diff-pill {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    padding: 3px 7px; border-radius: 6px; flex-shrink: 0;
+  }
+  .drop-zone {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    border: 1.5px dashed var(--border); border-radius: 10px; padding: 34px 16px;
+    background: var(--bg); cursor: pointer; transition: border-color .15s;
+  }
+  .drop-zone:hover { border-color: var(--blue); }
+  .drop-zone input { display: none; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .chip {
+    padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+  }
+  .chip:hover { color: var(--text); border-color: var(--blue); }
+  .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+
+  /* Generation Loading & Progress Animation */
+  @keyframes genSpin { to { transform: rotate(360deg); } }
+  @keyframes genShimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(220%); }
+  }
+  @keyframes genEq {
+    0%, 100% { transform: scaleY(.28); opacity: .6; }
+    50% { transform: scaleY(1); opacity: 1; }
+  }
+  @keyframes genFadeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .btn-spin {
+    display: inline-block; width: 13px; height: 13px;
+    border: 2px solid rgba(255,255,255,.35); border-top-color: #fff;
+    border-radius: 50%; animation: genSpin .7s linear infinite;
+  }
+  .gen-progress {
+    margin-top: 14px; padding: 13px 15px; border-radius: 10px;
+    background: linear-gradient(180deg, rgba(22,30,45,.95), rgba(14,19,29,.95));
+    border: 1px solid rgba(79,156,255,.38);
+    box-shadow: 0 6px 22px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.04);
+    animation: genFadeIn .2s ease-out;
+    transition: border-color .25s ease;
+  }
+  .gen-progress.done { border-color: rgba(52,211,153,.45); }
+  .gen-progress.error { border-color: rgba(248,113,113,.5); }
+  .gen-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .gen-head-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .gen-eq {
+    display: inline-flex; align-items: flex-end; gap: 2.5px;
+    height: 18px; width: 22px; flex-shrink: 0;
+  }
+  .gen-eq span {
+    flex: 1; height: 100%; border-radius: 2px; transform-origin: bottom;
+    animation: genEq .85s ease-in-out infinite;
+  }
+  .gen-eq span:nth-child(1) { background: var(--blue); animation-delay: 0s; }
+  .gen-eq span:nth-child(2) { background: var(--cyan); animation-delay: .18s; }
+  .gen-eq span:nth-child(3) { background: var(--cyan); animation-delay: .36s; }
+  .gen-eq span:nth-child(4) { background: var(--blue); animation-delay: .54s; }
+  .gen-progress.done .gen-eq span,
+  .gen-progress.error .gen-eq span { animation: none; transform: scaleY(.35); opacity: .7; }
+  .gen-progress.done .gen-eq span { background: var(--green); transform: scaleY(.85); opacity: 1; }
+  .gen-progress.error .gen-eq span { background: var(--red); }
+  .gen-stage { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gen-detail { font-size: 11.5px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gen-meta { display: flex; align-items: baseline; gap: 10px; flex-shrink: 0; font-family: var(--mono); }
+  .gen-pct { font-size: 15px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .gen-progress.done .gen-pct { color: var(--green); }
+  .gen-progress.error .gen-pct { color: var(--red); }
+  .gen-timer { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
+  .gen-bar-track {
+    position: relative; height: 8px; margin-top: 11px;
+    background: var(--surface-3); border-radius: 999px; overflow: hidden;
+  }
+  .gen-bar-fill {
+    position: relative; height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--blue), var(--cyan), var(--green));
+    transition: width .28s cubic-bezier(.22,1,.36,1);
+    overflow: hidden;
+  }
+  .gen-progress.active .gen-bar-fill::after {
+    content: ""; position: absolute; inset: 0; width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.42), transparent);
+    animation: genShimmer 1.3s ease-in-out infinite;
+  }
+  .gen-progress.error .gen-bar-fill { background: var(--red); }
+  .gen-steps {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 10px;
+  }
+  .gen-step {
+    display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    font-size: 11px; color: var(--dim); font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: all .2s ease;
+  }
+  .gen-step .dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--dim); flex-shrink: 0;
+  }
+  .gen-step.active {
+    color: var(--text); border-color: rgba(79,156,255,.55); background: rgba(79,156,255,.11);
+  }
+  .gen-step.active .dot {
+    background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: pulse 1.2s infinite;
+  }
+  .gen-step.done {
+    color: var(--green); border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.08);
+  }
+  .gen-step.done .dot { background: var(--green); }
+  @media (max-width: 720px) { .gen-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  /* Visualizer & Result */
+  .stat-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; margin-bottom: 14px; }
+  .stat-tile { background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: 9px; padding: 10px 12px; }
+  .stat-tile .lbl { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .stat-tile .num { font-size: 17px; font-weight: 700; font-family: var(--mono); margin-top: 3px; }
+  .stat-tile .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .viz-wrap { display: grid; grid-template-columns: 290px 1fr; gap: 18px; align-items: start; }
+  canvas.roll {
+    background: #06090f; border: 1px solid var(--border); border-radius: 10px;
+    display: block; width: 290px; height: 420px;
+  }
+  .viz-panel { display: flex; flex-direction: column; gap: 12px; }
+  .audio-bar { width: 100%; height: 38px; border-radius: 8px; }
+
+  /* Samples Browser */
+  .samples-grid { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
+  .step-group { margin-bottom: 10px; }
+  .step-hdr { font-size: 11.5px; font-weight: 700; color: var(--blue); padding: 6px 10px; background: var(--surface-2); border-radius: 6px; margin-bottom: 4px; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 99;
+    background: var(--surface-3); border: 1px solid var(--blue); color: var(--text);
+    padding: 10px 15px; border-radius: 9px; font-size: 12.5px; font-weight: 500;
+    box-shadow: 0 10px 30px rgba(0,0,0,.5); display: none; max-width: 420px;
+  }
+
+  @media (max-width: 1120px) {
+    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .cfg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .studio-grid, .grid-2, .stage-grid, .viz-wrap, .samples-grid { grid-template-columns: 1fr; }
+    .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    .kpi-grid, .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .seg { max-width: 100%; flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">Q7</div>
+    <div>
+      <div class="brand-title">QuaverAR Studio</div>
+      <div class="brand-sub">
+        <span id="runLabel" class="mono">quaver-ar-42m-v7-turbo</span>
+        <span>·</span>
+        <span id="pidInfo">Idle (GPU free)</span>
+      </div>
+    </div>
+  </div>
+
+  <nav class="nav-tabs">
+    <button class="active" onclick="switchTab('monitor', this)">Training Monitor</button>
+    <button onclick="switchTab('test', this)">Test Studio</button>
+    <button onclick="switchTab('samples', this)">Eval Samples</button>
+  </nav>
+
+  <div class="top-right">
+    <a id="wandbLink" class="btn sm" href="#" target="_blank" style="display:none;">W&amp;B ↗</a>
+    <span id="stateBadge" class="state-pill"><i class="dot"></i><span id="stateText">Idle</span></span>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- ==================== TAB 1: MONITOR ==================== -->
+  <section id="tab-monitor" class="tab-pane active">
+
+    <!-- Unified Two-Stage Pipeline Progress + Granular Controls -->
+    <div class="card">
+      <div class="hero-top">
+        <div>
+          <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;">
+            <h2 style="margin:0;font-size:15px;" data-help="pipeline">Two-Stage Pipeline Progress</h2>
+            <span id="stageTag" class="tag blue">Ready · Pretrain → Top-20% SFT</span>
+            <span id="dataBadge" class="tag">17,905 Pretrain · ~3,580 SFT</span>
+          </div>
+          <div id="overallDesc" class="muted" style="font-size:12px;margin-top:3px;">
+            QuaverAR v7-Turbo (41.8M · d512 · 1D Packed FlexAttn + FastBatchedMuon + Auto-LN)
+          </div>
+        </div>
+        <div class="hero-controls">
+          <button class="btn sm" onclick="toggleCfg()">⚙ Configure Run</button>
+          <button id="btnStart" class="btn primary" onclick="startTraining()">▶ Start Training</button>
+          <button id="btnResume" class="btn green" style="display:none;" onclick="ctrlTrain('resume')">▶ Resume Latest</button>
+          <button id="btnPause" class="btn amber" style="display:none;" onclick="ctrlTrain('pause')">⏸ Pause</button>
+          <button id="btnUnpause" class="btn green" style="display:none;" onclick="ctrlTrain('unpause')">▶ Unpause</button>
+          <button id="btnStop" class="btn red" style="display:none;" onclick="ctrlStop()">⏹ Save &amp; Stop</button>
+        </div>
+      </div>
+
+      <!-- Overall Progress Bar -->
+      <div class="overall-meta">
+        <div>
+          <b id="overallPct" class="mono">0.0%</b>
+          <span class="muted" id="overallSteps"> · 0 / 18,000 total steps</span>
+        </div>
+        <div class="mono muted" id="overallEta">ETA: —</div>
+      </div>
+      <div class="overall-bar">
+        <div id="barPre" class="overall-pre" style="width:0%"></div>
+        <div id="barSft" class="overall-sft" style="width:0%"></div>
+      </div>
+
+      <!-- Stage 1 & Stage 2 Detailed Cards -->
+      <div class="stage-grid">
+        <div id="cardPre" class="stage-box">
+          <div class="stage-head">
+            <span class="stage-name" data-help="pretrain">Stage 1 · Pretraining</span>
+            <span id="preBadge" class="tag">Pending</span>
+          </div>
+          <div class="stage-sub" id="preSub">All 17,905 combined charts (osu!mania + Quaver) with Q0–Q3 quality conditioning</div>
+          <div class="mini-bar"><div id="preFill" class="mini-fill" style="width:0%;background:var(--blue)"></div></div>
+          <div class="stage-foot mono">
+            <span id="preStep">0 / 16,000 steps</span>
+            <span id="preBest">Best val_loss: —</span>
+          </div>
+        </div>
+
+        <div id="cardSft" class="stage-box">
+          <div class="stage-head">
+            <span class="stage-name" data-help="sft">Stage 2 · Post-Training SFT</span>
+            <span id="sftBadge" class="tag">Waiting</span>
+          </div>
+          <div class="stage-sub" id="sftSub">Top 20% highest-rated modern maps (2,811 osu! + 776 Quaver, all Q3)</div>
+          <div class="mini-bar"><div id="sftFill" class="mini-fill" style="width:0%;background:var(--green)"></div></div>
+          <div class="stage-foot mono">
+            <span id="sftStep">0 / 2,000 steps</span>
+            <span id="sftBest">Best val_loss: —</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Granular Yet Simple Config Drawer -->
+      <div id="cfgDrawer" class="cfg-drawer">
+        <div class="cfg-grid">
+          <label class="fld">Run Name
+            <input type="text" id="cfgRunName" value="quaver-ar-42m-v7-turbo" />
+          </label>
+          <label class="fld">Pipeline Mode
+            <select id="cfgStage">
+              <option value="full">Full Pipeline (Pretrain → Top-20% SFT)</option>
+              <option value="pretrain">Stage 1 Only (Pretrain)</option>
+              <option value="sft">Stage 2 Only (Top-20% SFT from Best Pretrain)</option>
+            </select>
+          </label>
+          <label class="fld">Pretrain Steps (~13.5k tok/step)
+            <input type="number" id="cfgPreSteps" value="16000" min="500" max="100000" step="1000" />
+          </label>
+          <label class="fld">SFT Steps (Top-20% Mix)
+            <input type="number" id="cfgSftSteps" value="2000" min="200" max="20000" step="200" />
+          </label>
+          <label class="fld">Pretrain Muon LR
+            <input type="text" id="cfgPreLr" value="3.0e-3" />
+          </label>
+          <label class="fld">SFT Muon LR
+            <input type="text" id="cfgSftLr" value="6.0e-4" />
+          </label>
+          <label class="fld">Grad Accum (Pretrain / SFT)
+            <select id="cfgAccum">
+              <option value="1,1">1 Pretrain / 1 SFT (~13.5k packed tok/step · Turbo)</option>
+              <option value="2,2">2 Pretrain / 2 SFT (~27k packed tok/step)</option>
+              <option value="1,2">1 Pretrain / 2 SFT (Smoother SFT)</option>
+            </select>
+          </label>
+          <label class="fld">Tracking &amp; Compile
+            <select id="cfgTrack">
+              <option value="wandb_compile">W&amp;B On + Triton Regional Compile</option>
+              <option value="nowandb_compile">Local Only (No W&amp;B) + Triton Compile</option>
+              <option value="wandb_eager">W&amp;B On + Eager (Debug)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6 Crisp Telemetry & Metric KPIs -->
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-lbl" data-help="throughput">Throughput</div>
+        <div id="kToks" class="kpi-val">—</div>
+        <div id="kEff" class="kpi-sub">Pad eff — · Train —</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl" data-help="bestLoss">Best Val Loss</div>
+        <div id="kVal" class="kpi-val" style="color:var(--green)">—</div>
+        <div id="kValSub" class="kpi-sub">Time — · Action —</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl" data-help="accuracy">Event Accuracy</div>
+        <div id="kAcc" class="kpi-val" style="color:var(--cyan)">—</div>
+        <div id="kAccSub" class="kpi-sub">Time — · Action —</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl" data-help="quality">Gen Quality (6 Val)</div>
+        <div id="kGen" class="kpi-val" style="color:var(--amber)">—</div>
+        <div id="kGenSub" class="kpi-sub">F1 — · Dens — · LN —</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl" data-help="gpu">RTX 3070 GPU</div>
+        <div id="kGpu" class="kpi-val">—</div>
+        <div id="kVram" class="kpi-sub">VRAM —</div>
+        <div class="hw-bar"><div id="barVram" style="width:0%"></div></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl" data-help="cpu">Host CPU &amp; RAM</div>
+        <div id="kCpu" class="kpi-val">—</div>
+        <div id="kRam" class="kpi-sub">RAM —</div>
+        <div class="hw-bar"><div id="barRam" style="width:0%;background:var(--violet)"></div></div>
+      </div>
+    </div>
+
+    <!-- Charts Row 1 -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2 data-help="loss">Loss Curve (Pretrain &amp; SFT)</h2>
+          <div class="chart-controls">
+            <div class="seg" id="scaleSeg">
+              <button class="active" onclick="setScale('auto', this)">Auto</button>
+              <button onclick="setScale('log', this)">Log</button>
+              <button onclick="setScale('linear', this)">Linear</button>
+            </div>
+            <div class="seg" id="winSeg">
+              <button class="active" onclick="setWin(0, this)">All</button>
+              <button onclick="setWin(5000, this)">5k</button>
+              <button onclick="setWin(1500, this)">1.5k</button>
+            </div>
+            <button id="btnSmooth" class="btn sm" onclick="toggleSmooth()" style="padding:3px 8px;">EMA: On</button>
+          </div>
+        </div>
+        <div class="chart-box">
+          <canvas id="lossChart" class="chart"></canvas>
+          <div id="tip-lossChart" class="chart-tip"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 data-help="breakdown">Timing vs Action Breakdown</h2>
+          <div class="chart-controls">
+            <div class="seg" id="decompSeg" role="group" aria-label="Breakdown metric">
+              <button class="active" onclick="setDecomp('loss', this)">Val NLL</button>
+              <button onclick="setDecomp('acc', this)">Accuracy %</button>
+              <button onclick="setDecomp('lr', this)">Muon LR</button>
+              <button onclick="setDecomp('speed', this)">Steps/s</button>
+            </div>
+            <div class="seg" role="group" aria-label="Breakdown scale">
+              <button class="active" onclick="setDecompScale('auto', this)">Auto</button>
+              <button onclick="setDecompScale('log', this)">Log</button>
+              <button onclick="setDecompScale('linear', this)">Linear</button>
+            </div>
+            <div class="seg" role="group" aria-label="Breakdown step window">
+              <button class="active" onclick="setDecompWin(0, this)">All</button>
+              <button onclick="setDecompWin(5000, this)">5k</button>
+              <button onclick="setDecompWin(1500, this)">1.5k</button>
+            </div>
+          </div>
+        </div>
+        <div class="chart-box">
+          <canvas id="decompChart" class="chart"></canvas>
+          <div id="tip-decompChart" class="chart-tip"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts Row 2: Generation Metrics + Live Console -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2 data-help="quality">Live Generation Quality (6 Unseen Quaver Songs)</h2>
+          <div class="seg" id="genSeg">
+            <button class="active" onclick="setGenMetric('diff', this)">Diff MAE</button>
+            <button onclick="setGenMetric('f1', this)">Onset F1</button>
+            <button onclick="setGenMetric('dens', this)">Density</button>
+            <button onclick="setGenMetric('ln', this)">Auto-LN</button>
+          </div>
+        </div>
+        <div class="chart-box">
+          <canvas id="genChart" class="chart"></canvas>
+          <div id="tip-genChart" class="chart-tip"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 data-help="log">Live Training Log &amp; Checkpoints</h2>
+          <div id="ckptChips" class="ckpt-chips"></div>
+        </div>
+        <div id="logBox" class="log-box">Ready. Configure parameters above and click Start Training whenever you're ready.</div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ==================== TAB 2: TEST STUDIO ==================== -->
+  <section id="tab-test" class="tab-pane">
+    <div class="studio-grid">
+      <div class="card">
+        <div class="card-head">
+          <h2 data-help="source">1. Song Source</h2>
+          <div class="seg">
+            <button id="srcValBtn" class="active" onclick="setTestMode('val')">Val Songs</button>
+            <button id="srcUploadBtn" onclick="setTestMode('upload')">Upload Audio</button>
+          </div>
+        </div>
+        <div id="srcValPane">
+          <input type="text" id="valFilter" placeholder="Filter by artist, title, BPM, difficulty…" oninput="filterValSongs()" />
+          <div id="valSongList" class="song-list"></div>
+          <div id="valPreviewBox" class="val-preview">
+            <div class="val-preview-hdr">
+              <span class="val-preview-lbl">♪ Track Preview</span>
+              <span id="valPreviewMeta" class="muted" style="font-size:11px;font-family:var(--mono);"></span>
+            </div>
+            <div id="valPreviewTitle" class="val-preview-title" style="margin-bottom:7px;">Select a song to preview audio</div>
+            <audio id="valPreviewAudio" controls preload="none"></audio>
+          </div>
+        </div>
+        <div id="srcUploadPane" style="display:none;">
+          <label class="drop-zone" for="audioFile">
+            <input type="file" id="audioFile" accept=".mp3,.wav,.ogg,.opus,.flac,.m4a,audio/*" onchange="onPickUpload()" />
+            <div style="font-size:28px;margin-bottom:6px;">🎵</div>
+            <div id="uploadName" style="font-weight:650;">Drop audio file or click to browse</div>
+            <div id="uploadSub" class="muted" style="font-size:11.5px;margin-top:4px;">MP3 · WAV · OGG · OPUS · FLAC</div>
+          </label>
+          <p class="muted" style="font-size:11.5px;margin:10px 0 0;">
+            Runs Beat This! → frozen muscriptor-small + 48 kHz onset flux → selected checkpoint (~3–8s on RTX 3070).
+          </p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 data-help="controls">2. Generation Controls</h2>
+          <div class="seg" role="group" aria-label="Generation mode">
+            <button id="modeSingleBtn" class="active" onclick="setGenMode('single')">Single Map</button>
+            <button id="modeMapsetBtn" onclick="setGenMode('mapset')">Full Mapset (4 Diffs)</button>
+          </div>
+        </div>
+
+        <div id="singleDiffBox">
+          <div class="presets">
+            <span class="chip" onclick="setDiff(6)">Beginner 6★</span>
+            <span class="chip" onclick="setDiff(11)">Easy 11★</span>
+            <span class="chip" onclick="setDiff(15)">Mid 15★</span>
+            <span class="chip" onclick="setDiff(19)">Hard 19★</span>
+            <span class="chip" onclick="setDiff(23)">Expert 23★</span>
+            <span class="chip" onclick="setDiff(27)">Insane 27★</span>
+          </div>
+        </div>
+
+        <div id="mapsetDiffBox" style="display:none;">
+          <div class="presets">
+            <span class="chip" onclick="setMapsetSpread(4,8,12,16)">Casual (4/8/12/16★)</span>
+            <span class="chip" onclick="setMapsetSpread(6,11,16,22)">Standard (6/11/16/22★)</span>
+            <span class="chip" onclick="setMapsetSpread(12,17,22,27)">Pro (12/17/22/27★)</span>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <label class="fld" style="grid-column:span 2;">Model Checkpoint
+            <select id="tCkpt"></select>
+          </label>
+          <label id="singleSliderWrap" class="fld" style="grid-column:span 2;">
+            <div>Target Difficulty <span id="vDiff" class="fval">15.0★</span></div>
+            <input type="range" id="tDiff" min="1" max="30" step="0.5" value="15" oninput="vDiff.textContent=Number(this.value).toFixed(1)+'★'" />
+          </label>
+          <div id="mapsetGridWrap" style="display:none;grid-column:span 2;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;">
+            <label class="fld">Easy ★<input type="number" id="msD0" min="1" max="30" step="0.5" value="6" /></label>
+            <label class="fld">Normal ★<input type="number" id="msD1" min="1" max="30" step="0.5" value="11" /></label>
+            <label class="fld">Hard ★<input type="number" id="msD2" min="1" max="30" step="0.5" value="16" /></label>
+            <label class="fld">Insane ★<input type="number" id="msD3" min="1" max="30" step="0.5" value="22" /></label>
+          </div>
+        </div>
+
+        <div style="margin-top:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <button id="btnGen" class="btn primary" style="padding:9px 20px;" onclick="runGenerate()">⚡ Generate 4K Map</button>
+          <span id="genStatus" class="muted" style="font-size:12px;"></span>
+        </div>
+
+        <div id="genProgressBox" class="gen-progress active" style="display:none;" aria-live="polite">
+          <div class="gen-head">
+            <div class="gen-head-left">
+              <div class="gen-eq" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+              <div style="min-width:0;">
+                <div id="genStageTitle" class="gen-stage">Preparing…</div>
+                <div id="genStageDetail" class="gen-detail">Starting generation pipeline</div>
+              </div>
+            </div>
+            <div class="gen-meta">
+              <span id="genPct" class="gen-pct">0%</span>
+              <span id="genTimer" class="gen-timer">0.0s</span>
+            </div>
+          </div>
+          <div class="gen-bar-track">
+            <div id="genBarFill" class="gen-bar-fill"></div>
+          </div>
+          <div id="genSteps" class="gen-steps"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Generated Result + Full 4K Piano-Roll Viewer -->
+    <div id="resultCard" class="card" style="display:none;margin-top:14px;">
+      <div class="card-head" style="flex-wrap:wrap;gap:10px;">
+        <h2 id="resTitle" style="font-size:15px;" data-help="result">Generated Map</h2>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+          <a id="dlQp" class="btn sm green" href="#">🎮 Export .qp (Quaver)</a>
+          <a id="dlOsz" class="btn sm primary" href="#">🎯 Export .osz (osu!mania)</a>
+          <button id="btnImpQuaver" class="btn sm" onclick="importToGame('quaver')">📥 Import to Quaver</button>
+          <button id="btnImpOsu" class="btn sm" onclick="importToGame('osu')">📥 Import to osu!</button>
+          <a id="dlQua" class="btn sm" href="#">⬇ .qua</a>
+          <a id="dlOsu" class="btn sm" href="#">⬇ .osu</a>
+        </div>
+      </div>
+      <div id="mapsetTabs" class="seg" style="display:none;margin-bottom:12px;"></div>
+      <div id="resStats" class="stat-grid"></div>
+      <div class="viz-wrap">
+        <canvas id="rollCanvas" class="roll" width="290" height="420"></canvas>
+        <div class="viz-panel">
+          <audio id="audioPlayer" class="audio-bar" controls></audio>
+          <label class="fld">
+            <div>Timeline <span id="vTime" class="fval">0:00.0</span></div>
+            <input type="range" id="timeScrub" min="0" max="1000" value="0" oninput="scrubTo(Number(this.value))" />
+          </label>
+          <label class="fld">
+            <div>Scroll Speed <span id="vSpeed" class="fval">1.0×</span></div>
+            <input type="range" id="scrollSpeed" min="0.5" max="2.2" step="0.1" value="1.0" oninput="scrollMult=Number(this.value);vSpeed.textContent=scrollMult.toFixed(1)+'×';drawRoll('rollCanvas', currentPreview, currentTimeMs, 'vTime', 'timeScrub')" />
+          </label>
+          <div class="muted" style="font-size:11.5px;line-height:1.6;">
+            Synced 4K upscroll/downscroll preview: press Play on the audio bar above to watch notes scroll in real time against the receptor line.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: EVAL SAMPLES ==================== -->
+  <section id="tab-samples" class="tab-pane">
+    <div class="samples-grid">
+      <div class="card">
+        <div class="card-head">
+          <h2 data-help="snapshots">Saved Eval Snapshots</h2>
+          <button class="btn sm" onclick="loadSamples()">↻ Refresh</button>
+        </div>
+        <div id="samplesList" style="max-height:540px;overflow-y:auto;"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2 id="sTitle" data-help="sample">Select a sample to watch</h2>
+          <a id="sDlQp" class="btn sm green" href="#" style="display:none;">🎮 Download .qp</a>
+        </div>
+        <div id="sStats" class="stat-grid"></div>
+        <div class="viz-wrap">
+          <canvas id="sRollCanvas" class="roll" width="290" height="420"></canvas>
+          <div class="viz-panel">
+            <audio id="sAudioPlayer" class="audio-bar" controls></audio>
+            <label class="fld">
+              <div>Timeline <span id="sTime" class="fval">0:00.0</span></div>
+              <input type="range" id="sScrub" min="0" max="1000" value="0" oninput="sTimeMs=Number(this.value);const a=document.getElementById('sAudioPlayer');if(a.src)a.currentTime=sTimeMs/1000;drawRoll('sRollCanvas', sPreview, sTimeMs, 'sTime', 'sScrub')" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<div id="toast" class="toast"></div>
+
+<dialog id="metricHelp" aria-labelledby="helpTitle">
+  <h2 id="helpTitle"></h2>
+  <dl id="helpTerms"></dl>
+  <form method="dialog"><button class="btn sm" autofocus>Close</button></form>
+</dialog>
+
+<script>
+let lastStatus = null;
+let lossScale = "auto", winSteps = 0, smoothTrain = true, decompMode = "loss", genMetric = "diff";
+let decompScale = "auto", decompWin = 0;
+let testMode = "val", allValSongs = [], selectedValId = null, ckptCatalog = [];
+let currentPreview = null, currentTimeMs = 0, sPreview = null, sTimeMs = 0, scrollMult = 1.0;
+const chartMeta = {};
+
+const helpTerms = {
+  pipeline: {
+    "Progress": "A step is one update to the model. The bar counts finished steps across both stages. An epoch is one pass through the training set.",
+    "ETA": "Time left if training continues at about its recent speed.",
+    "Stages": "First the model practices on all training charts. Then it fine-tunes on the highest-rated fifth."
+  },
+  pretrain: {
+    "Steps": "How many times the model has updated its predictions while practicing on all the training charts.",
+    "Best val_loss": "Its lowest guessing error so far on charts set aside for testing. Lower is better.",
+    "Q0–Q3": "Four groups of charts, from the lowest to the highest quality rating."
+  },
+  sft: {
+    "Fine-tuning": "The model starts with what it learned in stage one and practices on the highest-rated fifth of the charts.",
+    "Steps and best val_loss": "The counter shows updates in this stage. The best score is its lowest guessing error on the held-out charts."
+  },
+  throughput: {
+    "Tokens per second": "How many small pieces of a chart the model practices on each second. The big number averages recent logs.",
+    "Pad efficiency": "How much of the training batch contains real chart data. The rest is empty space.",
+    "Loss": "How surprised the model was by the right answers during recent practice. Lower is better."
+  },
+  bestLoss: {
+    "Best validation loss": "The lowest guessing error seen on held-out charts across the run.",
+    "Time and action": "The two smaller numbers are from the latest check. They score when to play and which keys to use."
+  },
+  accuracy: {
+    "Action accuracy": "How often the model's first guess picks the human mapper's key action. This is the big percentage for AR runs.",
+    "Time accuracy": "How often its first guess gets the timing token right. Both scores give the model the human-written chart so far.",
+    "Non-empty accuracy": "For diffusion runs, this counts correct guesses at chart positions that contain an event."
+  },
+  quality: {
+    "Difficulty error (Diff MAE)": "Generate six charts and measure how far each lands from its requested difficulty. Zero stars off is ideal.",
+    "Onset F1": "How well note starts line up with the human chart within 30 milliseconds. Extra and missed starts both lower the score.",
+    "Density": "Generated note count divided by human note count. 1× means equally many notes.",
+    "Auto-LN": "The average share of generated notes that you hold down. The right amount depends on the song."
+  },
+  gpu: { "Usage and temperature": "How busy the graphics card is and how hot it is in degrees Celsius.", "VRAM and watts": "Memory used out of the card's total, and how much power it is drawing." },
+  cpu: { "CPU": "How busy the computer's main processor is across all apps.", "RAM": "How much system memory is in use out of the total available." },
+  loss: {
+    "Train and validation loss": "How surprised the model is by a human mapper's next move. Training uses practice charts. Validation uses held-out charts. Lower is better.",
+    "EMA": "Smooths the training line by averaging nearby readings, giving more weight to recent ones.",
+    "Scale and window": "Auto zooms to the values. Linear includes zero. Log makes equal ratios take equal space. All, 5k and 1.5k choose how many recent training steps to see."
+  },
+  breakdown: {
+    "Val NLL": "How surprised the model is by the correct timing or key action on a held-out chart. Smaller means it gave the right answer a higher chance.",
+    "Accuracy": "How often its first guess is correct. Time means when to play. Action means which keys to press, hold or release.",
+    "Muon LR": "How big a change the Muon optimizer is allowed to make when it learns from a batch.",
+    "Steps/s": "How many model updates finish per second between log entries. Higher means faster training. Older points use the logged token speed and rounded batch fill to estimate this.",
+    "Scale and window": "Auto zooms in, Linear includes zero and Log shows ratios. All, 5k and 1.5k select the step range. Validation adds a point only when a check runs."
+  },
+  log: {
+    "Step and epoch": "An update to the model and a pass through the training set. The t and a scores are for timing and key actions.",
+    "gn and lr": "gn measures the size of the correction the model is asking for. lr sets how big an update it takes.",
+    "tok/s, eff, VRAM and steps/s": "Chart pieces per second, batch space filled, graphics memory used and model updates per second.",
+    "Checkpoints": "Saved copies of the model. Latest is for resuming. Best marks the lowest validation loss for the run or stage. MB is file size."
+  },
+  source: { "Validation songs": "Songs with a human chart for comparison. BPM means beats per minute. Stars measure chart difficulty.", "Upload": "Use your own audio to try the model on a new song." },
+  controls: {
+    "Checkpoint and difficulty": "Pick a saved model and the star rating you want to play. Calibration tries up to three times to get closer.",
+    "Quality, style and LN": "Ask for a quality tier and a mapping style. Older models also let you choose how often to use hold notes.",
+    "CFG, temperature and top-p": "CFG controls how strongly the model follows your settings. Higher temperature adds variety. Top-p limits AR choices to the guesses it considers most likely.",
+    "ReMDM steps": "How many rounds a diffusion model uses to fill in and refine the chart."
+  },
+  result: { "Map stats": "Compare the measured star rating and number of notes with the target or human chart. LN counts hold notes. Hand balance splits notes between the left and right lanes.", "Preview": "Move through the song with the timeline. Scroll speed changes how fast the notes look on screen." },
+  snapshots: { "Stage and step": "Each group contains example maps made at one training check. Select a song to see what the model made at that point." },
+  sample: { "Map stats": "Difficulty is the measured star rating. Notes counts all taps and holds. LN is the share of holds. Hand balance shows the share on the left.", "Beat and timing": "BPM is beats per minute. Timing points tell the game where a tempo starts or changes." }
+};
+
+function attachCardHelp(heading, terms) {
+  const row = document.createElement("div");
+  row.className = "help-heading";
+  heading.before(row);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "help-button";
+  button.textContent = "?";
+  button.setAttribute("aria-label", "Explain " + heading.textContent);
+  button.setAttribute("aria-haspopup", "dialog");
+  row.append(heading, button);
+  button.addEventListener("click", () => {
+    document.getElementById("helpTitle").textContent = heading.textContent;
+    const list = document.getElementById("helpTerms");
+    list.replaceChildren();
+    for (const [term, meaning] of Object.entries(terms)) {
+      const name = document.createElement("dt"), description = document.createElement("dd");
+      name.textContent = term;
+      description.textContent = meaning;
+      list.append(name, description);
+    }
+    document.getElementById("metricHelp").showModal();
+  });
+}
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.style.display = "block";
+  clearTimeout(window._tt); window._tt = setTimeout(() => el.style.display = "none", 4200);
+}
+function fmtTime(sec) {
+  if (sec == null || !isFinite(sec) || sec < 0) return "—";
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+  return h > 0 ? `${h}h ${m}m` : (m > 0 ? `${m}m ${s}s` : `${s}s`);
+}
+function fmtMs(ms) {
+  const s = ms / 1000, m = Math.floor(s / 60), r = (s % 60).toFixed(1).padStart(4, "0");
+  return `${m}:${r}`;
+}
+function switchTab(id, btn) {
+  document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".nav-tabs button").forEach(b => b.classList.remove("active"));
+  document.getElementById("tab-" + id).classList.add("active");
+  btn.classList.add("active");
+  if (id === "monitor" && lastStatus) renderAllCharts(lastStatus);
+  if (id === "samples") loadSamples();
+}
+function toggleCfg() { document.getElementById("cfgDrawer").classList.toggle("open"); }
+function setScale(s, b) { lossScale = s; setSeg(b); if (lastStatus) renderSingleChart("lossChart", lastStatus); }
+function setWin(w, b) { winSteps = w; setSeg(b); if (lastStatus) renderAllCharts(lastStatus); }
+function toggleSmooth() { smoothTrain = !smoothTrain; document.getElementById("btnSmooth").textContent = "EMA: " + (smoothTrain ? "On" : "Off"); if (lastStatus) renderSingleChart("lossChart", lastStatus); }
+function setDecomp(m, b) { decompMode = m; setSeg(b); if (lastStatus) renderSingleChart("decompChart", lastStatus); }
+function setDecompScale(s, b) { decompScale = s; setSeg(b); if (lastStatus) renderSingleChart("decompChart", lastStatus); }
+function setDecompWin(w, b) { decompWin = w; setSeg(b); if (lastStatus) renderSingleChart("decompChart", lastStatus); }
+function setGenMetric(m, b) { genMetric = m; setSeg(b); if (lastStatus) renderSingleChart("genChart", lastStatus); }
+function setSeg(b) { b.parentElement.querySelectorAll("button").forEach(x => x.classList.remove("active")); b.classList.add("active"); }
+
+function emaSmooth(pts, alpha) {
+  if (!pts.length) return [];
+  let v = pts[0][1];
+  return pts.map(([x, y]) => { v = alpha * y + (1 - alpha) * v; return [x, v]; });
+}
+/* ===== INTERACTIVE CANVAS CHARTS ===== */
+function drawInteractiveChart(canvasId, series, opts = {}) {
+  const c = document.getElementById(canvasId);
+  if (!c) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = c.parentElement.getBoundingClientRect();
+  const w = Math.max(300, Math.floor(rect.width)), h = Math.max(180, Math.floor(rect.height));
+  if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { l: 50, r: 16, t: 22, b: 28 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const allPts = series.flatMap(s => s.points || []);
+  if (!allPts.length) {
+    ctx.fillStyle = "#5d6e87"; ctx.font = "12px Inter, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(opts.emptyText || "Waiting for training data…", w / 2, h / 2);
+    document.getElementById("tip-" + canvasId).style.display = "none";
+    chartMeta[canvasId] = null;
+    return;
+  }
+
+  let minX = opts.minX ?? Math.min(...allPts.map(p => p[0])), maxX = opts.maxX ?? Math.max(...allPts.map(p => p[0]));
+  if (maxX <= minX) maxX = minX + 1;
+  const primaryPts = series.filter(s => !s.ghost).flatMap(s => s.points || []);
+  const ys = (primaryPts.length ? primaryPts : allPts).map(p => p[1]).filter(isFinite);
+  let minY = Math.min(...ys), maxY = Math.max(...ys);
+  if (opts.scale === "linear") minY = Math.min(0, minY);
+  const isLog = opts.scale === "log" && minY > 0;
+  if (isLog) { minY = Math.max(1e-5, minY * 0.92); maxY = maxY * 1.06; }
+  else { const sp = Math.max(1e-4, maxY - minY); minY -= sp * 0.08; maxY += sp * 0.10; }
+
+  const mapX = x => pad.l + ((x - minX) / (maxX - minX)) * pw;
+  const mapY = y => {
+    const yc = isLog ? Math.log10(Math.max(1e-5, y)) : y;
+    const lo = isLog ? Math.log10(minY) : minY, hi = isLog ? Math.log10(maxY) : maxY;
+    return pad.t + ph - ((yc - lo) / Math.max(1e-6, hi - lo)) * ph;
+  };
+
+  // Grid lines & Y labels
+  ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.lineWidth = 1;
+  ctx.fillStyle = "#7a8ba6"; ctx.font = "10.5px ui-monospace, monospace"; ctx.textAlign = "right";
+  const fmtY = opts.fmtY || (v => v >= 10 ? v.toFixed(1) : (v >= 0.01 ? v.toFixed(3) : v.toExponential(1)));
+  for (let i = 0; i <= 4; i++) {
+    const f = i / 4;
+    const val = isLog ? Math.pow(10, Math.log10(minY) + (1 - f) * (Math.log10(maxY) - Math.log10(minY))) : (maxY - f * (maxY - minY));
+    const py = pad.t + f * ph;
+    ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(w - pad.r, py); ctx.stroke();
+    ctx.fillText(fmtY(val), pad.l - 6, py + 3.5);
+  }
+  ctx.textAlign = "center";
+  for (let i = 0; i <= 4; i++) {
+    const xv = Math.round(minX + (i / 4) * (maxX - minX));
+    ctx.fillText(xv >= 1000 ? (xv / 1000).toFixed(1) + "k" : String(xv), mapX(xv), h - 8);
+  }
+
+  // Optional SFT boundary vertical line
+  if (opts.sftBoundary != null && opts.sftBoundary > minX && opts.sftBoundary < maxX) {
+    const sx = mapX(opts.sftBoundary);
+    ctx.save(); ctx.strokeStyle = "rgba(52,211,153,.55)"; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(sx, pad.t); ctx.lineTo(sx, h - pad.b); ctx.stroke();
+    ctx.fillStyle = "#34d399"; ctx.font = "10px Inter, sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("SFT Start →", sx + 5, pad.t + 10);
+    ctx.restore();
+  }
+  if (opts.refLine != null && opts.refLine >= minY && opts.refLine <= maxY) {
+    const ry = mapY(opts.refLine);
+    ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(pad.l, ry); ctx.lineTo(w - pad.r, ry); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Series
+  for (const s of series) {
+    if (!s.points || !s.points.length) continue;
+    ctx.save(); ctx.globalAlpha = s.alpha ?? 1.0; ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 2;
+    ctx.beginPath();
+    s.points.forEach((p, idx) => { const px = mapX(p[0]), py = mapY(p[1]); idx ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.stroke();
+    if (s.dots) {
+      ctx.fillStyle = s.color;
+      for (const p of s.points) { ctx.beginPath(); ctx.arc(mapX(p[0]), mapY(p[1]), 3, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+
+  // Top legend
+  let lx = pad.l;
+  ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "left";
+  for (const s of series) {
+    if (s.ghost) continue;
+    ctx.fillStyle = s.color; ctx.fillRect(lx, 6, 9, 9);
+    ctx.fillStyle = "#b7c6dd"; ctx.fillText(s.label, lx + 13, 14);
+    lx += ctx.measureText(s.label).width + 26;
+  }
+
+  const prevHover = chartMeta[canvasId]?.hoverX ?? null;
+  chartMeta[canvasId] = { series, opts, pad, w, h, pw, ph, minX, maxX, mapX, mapY, hoverX: prevHover };
+  if (prevHover != null) drawHover(canvasId, prevHover);
+}
+
+function drawHover(canvasId, mx) {
+  const m = chartMeta[canvasId], tip = document.getElementById("tip-" + canvasId);
+  if (!m || !tip || mx < m.pad.l || mx > m.w - m.pad.r) { if (tip) tip.style.display = "none"; return; }
+  const tx = m.minX + ((mx - m.pad.l) / m.pw) * (m.maxX - m.minX);
+  let bestX = null, bestD = Infinity;
+  for (const s of m.series) {
+    if (s.ghost) continue;
+    for (const p of s.points) { const d = Math.abs(p[0] - tx); if (d < bestD) { bestD = d; bestX = p[0]; } }
+  }
+  if (bestX == null) { tip.style.display = "none"; return; }
+  const ctx = document.getElementById(canvasId).getContext("2d");
+  const sx = m.mapX(bestX);
+  ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(sx, m.pad.t); ctx.lineTo(sx, m.h - m.pad.b); ctx.stroke(); ctx.restore();
+  const rows = [];
+  for (const s of m.series) {
+    if (s.ghost || !s.points.length) continue;
+    let cl = s.points[0], cd = Infinity;
+    for (const p of s.points) { const d = Math.abs(p[0] - bestX); if (d < cd) { cd = d; cl = p; } }
+    ctx.save(); ctx.fillStyle = s.color; ctx.strokeStyle = "#080b11"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(m.mapX(cl[0]), m.mapY(cl[1]), 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+    rows.push(`<div class="tip-row"><span><i class="tip-dot" style="background:${s.color}"></i>${s.label}</span><b>${(s.fmt || (v => v.toFixed(4)))(cl[1])}</b></div>`);
+  }
+  tip.innerHTML = `<div class="tip-head">Step ${bestX.toLocaleString()}</div>${rows.join("")}`;
+  tip.style.display = "block";
+  const tw = tip.offsetWidth || 170;
+  tip.style.left = (sx + 14 + tw > m.w ? Math.max(8, sx - tw - 14) : sx + 14) + "px";
+  tip.style.top = "14px";
+}
+function attachHover(id) {
+  const c = document.getElementById(id);
+  c.addEventListener("mousemove", e => {
+    const m = chartMeta[id]; if (!m) return;
+    m.hoverX = e.clientX - c.getBoundingClientRect().left;
+    if (lastStatus) renderSingleChart(id, lastStatus);
+  });
+  c.addEventListener("mouseleave", () => {
+    const m = chartMeta[id]; if (m) m.hoverX = null;
+    document.getElementById("tip-" + id).style.display = "none";
+    if (lastStatus) renderSingleChart(id, lastStatus);
+  });
+}
+
+function renderSingleChart(id, d) {
+  const h = d.history;
+  const windowSize = id === "decompChart" ? decompWin : winSteps;
+  const lastStep = Math.max(h.steps.at(-1)?.gstep || 0, h.evals.at(-1)?.gstep || 0);
+  const firstStep = Math.max(0, lastStep - windowSize);
+  const steps = windowSize ? h.steps.filter(s => s.gstep >= firstStep) : h.steps;
+  const evals = windowSize ? h.evals.filter(e => e.gstep >= firstStep) : h.evals;
+  const bounds = windowSize ? { minX: firstStep, maxX: lastStep } : {};
+  const sftB = h.sft_start_gstep || null;
+  if (id === "lossChart") {
+    const raw = steps.map(s => [s.gstep, s.loss]);
+    const tr = smoothTrain ? emaSmooth(raw, 0.22) : raw;
+    const ser = [];
+    if (smoothTrain) ser.push({ label: "Train raw", color: "#4f9cff", alpha: 0.22, width: 1, ghost: true, points: raw });
+    ser.push({ label: smoothTrain ? "Train EMA" : "Train", color: "#4f9cff", width: 1.9, points: tr });
+    ser.push({ label: "Val Loss", color: "#34d399", width: 2.4, dots: true, points: evals.map(e => [e.gstep, e.val_loss]) });
+    drawInteractiveChart(id, ser, { scale: lossScale, sftBoundary: sftB, ...bounds });
+  } else if (id === "decompChart") {
+    const options = { scale: decompScale, sftBoundary: sftB, ...bounds, emptyText: "No samples in this window" };
+    if (decompMode === "loss") {
+      drawInteractiveChart(id, [
+        { label: "Val Time NLL", color: "#22d3ee", width: 2.2, dots: true, points: evals.filter(e => e.time_loss != null).map(e => [e.gstep, e.time_loss]) },
+        { label: "Val Action NLL", color: "#a78bfa", width: 2.2, dots: true, points: evals.filter(e => e.action_loss != null).map(e => [e.gstep, e.action_loss]) },
+      ], options);
+    } else if (decompMode === "acc") {
+      drawInteractiveChart(id, [
+        { label: "Time Acc %", color: "#22d3ee", width: 2.2, dots: true, points: evals.filter(e => e.time_acc != null).map(e => [e.gstep, e.time_acc * 100]), fmt: v => v.toFixed(1) + "%" },
+        { label: "Action Acc %", color: "#a78bfa", width: 2.2, dots: true, points: evals.filter(e => e.action_acc != null).map(e => [e.gstep, e.action_acc * 100]), fmt: v => v.toFixed(1) + "%" },
+      ], { ...options, fmtY: v => v.toFixed(0) + "%" });
+    } else if (decompMode === "lr") {
+      drawInteractiveChart(id, [
+        { label: "Muon LR", color: "#fbbf24", width: 2, points: steps.map(s => [s.gstep, s.lr]), fmt: v => v.toExponential(2) },
+      ], { ...options, fmtY: v => v.toExponential(1) });
+    } else {
+      const rates = steps.filter(s => Number.isFinite(s.steps_per_second));
+      drawInteractiveChart(id, [{
+        label: rates.some(s => s.rate_estimated) ? "Steps/s (includes estimates)" : "Steps/s",
+        color: "#34d399", width: 2, points: rates.map(s => [s.gstep, s.steps_per_second]),
+        fmt: v => v.toFixed(2) + " steps/s",
+      }], { ...options, fmtY: v => v.toFixed(1), emptyText: "No step speed recorded in this window" });
+    }
+  } else if (id === "genChart") {
+    if (genMetric === "diff") {
+      drawInteractiveChart(id, [{ label: "Diff MAE (★)", color: "#fbbf24", width: 2.3, dots: true, points: evals.map(e => [e.gstep, e.gen_diff_mae]), fmt: v => v.toFixed(2) + "★" }], { scale: "auto", sftBoundary: sftB, fmtY: v => v.toFixed(1) + "★" });
+    } else if (genMetric === "f1") {
+      drawInteractiveChart(id, [{ label: "Onset F1 (±30ms)", color: "#22d3ee", width: 2.3, dots: true, points: evals.map(e => [e.gstep, e.onset_f1 * 100]), fmt: v => v.toFixed(1) + "%" }], { scale: "auto", sftBoundary: sftB, fmtY: v => v.toFixed(0) + "%" });
+    } else if (genMetric === "dens") {
+      drawInteractiveChart(id, [{ label: "Density Ratio", color: "#34d399", width: 2.3, dots: true, points: evals.map(e => [e.gstep, e.dens]), fmt: v => v.toFixed(2) + "×" }], { scale: "auto", refLine: 1.0, sftBoundary: sftB, fmtY: v => v.toFixed(2) + "×" });
+    } else {
+      drawInteractiveChart(id, [
+        { label: "Auto-LN Mean %", color: "#a78bfa", width: 2.2, dots: true, points: evals.filter(e => e.ln_mean != null).map(e => [e.gstep, e.ln_mean]), fmt: v => v.toFixed(1) + "%" },
+      ], { scale: "auto", sftBoundary: sftB, fmtY: v => v.toFixed(0) + "%" });
+    }
+  }
+}
+function renderAllCharts(d) {
+  renderSingleChart("lossChart", d);
+  renderSingleChart("decompChart", d);
+  renderSingleChart("genChart", d);
+}
+
+/* ===== LIVE POLLING ===== */
+async function pollStatus() {
+  try {
+    const r = await fetch("/api/status");
+    const d = await r.json();
+    lastStatus = d;
+    const h = d.history, p = d.pipeline;
+
+    const badge = document.getElementById("stateBadge");
+    const stName = d.graceful_pending ? "Saving…" : (d.state === "stopped" && p.stage === "completed" ? "Completed" : (d.state === "stopped" ? "Idle" : `${d.state} · ${p.stage}`));
+    badge.className = "state-pill " + (d.state === "running" ? "running" : (d.state === "paused" ? "paused" : (p.stage === "completed" ? "completed" : "")));
+    document.getElementById("stateText").textContent = stName;
+    document.getElementById("runLabel").textContent = h.run_name;
+    document.getElementById("pidInfo").textContent = d.pid ? `PID ${d.pid} · up ${fmtTime(d.uptime_s)}` : "Idle (GPU free)";
+
+    const wl = document.getElementById("wandbLink");
+    if (h.wandb_url) { wl.href = h.wandb_url; wl.style.display = ""; } else wl.style.display = "none";
+
+    // Controls visibility
+    const hasLatest = !!(h.checkpoints && h.checkpoints["latest.pt"]);
+    document.getElementById("btnStart").style.display = d.state === "stopped" ? "" : "none";
+    document.getElementById("btnResume").style.display = (d.state === "stopped" && hasLatest && p.stage !== "completed") ? "" : "none";
+    document.getElementById("btnPause").style.display = d.state === "running" ? "" : "none";
+    document.getElementById("btnUnpause").style.display = d.state === "paused" ? "" : "none";
+    document.getElementById("btnStop").style.display = d.state !== "stopped" ? "" : "none";
+
+    // Two-Stage Pipeline Progress
+    const preMax = p.pretrain_max_steps ?? 16000, sftMax = p.sft_max_steps ?? 2000;
+    const preSt = Math.min(preMax, p.pretrain_step || 0), sftSt = Math.min(sftMax, p.sft_step || 0);
+    const totMax = Math.max(1, preMax + sftMax);
+    const totCur = preSt + sftSt;
+    const totPct = (totCur / totMax) * 100;
+    document.getElementById("overallPct").textContent = totPct.toFixed(1) + "%";
+    document.getElementById("overallSteps").textContent = ` · ${totCur.toLocaleString()} / ${totMax.toLocaleString()} steps` + (p.epoch ? ` · Epoch ${p.epoch}` : "");
+    document.getElementById("overallEta").textContent = d.state === "running" ? `ETA ~${fmtTime(h.eta_s)}` : (p.stage === "completed" ? "Pipeline Complete ✓" : "Ready to launch");
+    document.getElementById("barPre").style.width = ((preSt / totMax) * 100).toFixed(2) + "%";
+    document.getElementById("barSft").style.width = ((sftSt / totMax) * 100).toFixed(2) + "%";
+
+    document.getElementById("dataBadge").textContent = `${(p.train_charts || 17905).toLocaleString()} Pretrain · ${(p.sft_charts || 3581).toLocaleString()} SFT (Top 20%)`;
+    const stTag = document.getElementById("stageTag");
+    if (p.stage === "pretrain" && d.state === "running") { stTag.className = "tag blue"; stTag.textContent = "Stage 1 · Pretraining"; }
+    else if (p.stage === "sft" && d.state === "running") { stTag.className = "tag green"; stTag.textContent = "Stage 2 · Top-20% SFT"; }
+    else if (p.stage === "completed") { stTag.className = "tag green"; stTag.textContent = "All Stages Complete"; }
+    else { stTag.className = "tag violet"; stTag.textContent = "Ready · Pretrain → Top-20% SFT"; }
+
+    // Stage 1 card
+    const prePct = preMax > 0 ? Math.min(100, (preSt / preMax) * 100) : 100;
+    document.getElementById("preFill").style.width = prePct.toFixed(1) + "%";
+    document.getElementById("preStep").textContent = `${preSt.toLocaleString()} / ${preMax.toLocaleString()} (${prePct.toFixed(0)}%)`;
+    document.getElementById("preBest").textContent = `Best val_loss: ${p.best_pretrain_val_loss != null ? Number(p.best_pretrain_val_loss).toFixed(4) : "—"}`;
+    document.getElementById("cardPre").className = "stage-box" + (p.stage === "pretrain" && d.state !== "stopped" ? " active-pre" : "");
+    const preB = document.getElementById("preBadge");
+    if (preSt >= preMax && preMax > 0) { preB.className = "tag green"; preB.textContent = "Done ✓"; }
+    else if (p.stage === "pretrain" && d.state !== "stopped") { preB.className = "tag blue"; preB.textContent = "Running"; }
+    else { preB.className = "tag"; preB.textContent = preSt > 0 ? "Paused / Saved" : "Pending"; }
+
+    // Stage 2 card
+    const sftPct = sftMax > 0 ? Math.min(100, (sftSt / sftMax) * 100) : 0;
+    document.getElementById("sftFill").style.width = sftPct.toFixed(1) + "%";
+    document.getElementById("sftStep").textContent = `${sftSt.toLocaleString()} / ${sftMax.toLocaleString()} (${sftPct.toFixed(0)}%)`;
+    document.getElementById("sftBest").textContent = `Best val_loss: ${p.best_sft_val_loss != null ? Number(p.best_sft_val_loss).toFixed(4) : "—"}`;
+    document.getElementById("cardSft").className = "stage-box" + (p.stage === "sft" && d.state !== "stopped" ? " active-sft" : "");
+    const sftB = document.getElementById("sftBadge");
+    if (p.stage === "completed" || (sftSt >= sftMax && sftMax > 0)) { sftB.className = "tag green"; sftB.textContent = "Done ✓"; }
+    else if (p.stage === "sft" && d.state !== "stopped") { sftB.className = "tag green"; sftB.textContent = "Running"; }
+    else { sftB.className = "tag"; sftB.textContent = "Waiting"; }
+
+    // KPIs
+    const ls = h.latest_step, le = h.latest_eval;
+    if (ls) {
+      document.getElementById("kToks").textContent = `${Math.round(h.avg_tok_s).toLocaleString()} tok/s`;
+      document.getElementById("kEff").textContent = `Pad eff ${ls.eff.toFixed(0)}% · Loss ${ls.loss.toFixed(3)}`;
+    }
+    if (le) {
+      document.getElementById("kVal").textContent = h.best_val_loss != null ? h.best_val_loss.toFixed(4) : le.val_loss.toFixed(4);
+      document.getElementById("kValSub").textContent = le.time_loss != null ? `Time ${le.time_loss.toFixed(3)} · Act ${le.action_loss.toFixed(3)}` : `Step ${le.step.toLocaleString()}`;
+      document.getElementById("kAcc").textContent = le.action_acc != null ? `${(le.action_acc * 100).toFixed(1)}%` : `${(le.val_ne * 100).toFixed(1)}%`;
+      document.getElementById("kAccSub").textContent = le.time_acc != null ? `Time ${(le.time_acc * 100).toFixed(1)}% · Act ${(le.action_acc * 100).toFixed(1)}%` : "Non-empty acc";
+      document.getElementById("kGen").textContent = `${le.gen_diff_mae.toFixed(2)}★`;
+      document.getElementById("kGenSub").textContent = `F1 ${(le.onset_f1 * 100).toFixed(1)}% · ${le.dens.toFixed(2)}× · LN ${le.ln_mean != null ? le.ln_mean.toFixed(0) + "%" : "—"}`;
+    }
+
+    const g = d.gpu;
+    if (g && !g.error) {
+      document.getElementById("kGpu").textContent = `${g.gpu_util.toFixed(0)}% · ${g.temp_c.toFixed(0)}°C`;
+      document.getElementById("kVram").textContent = `${(g.vram_used_mb / 1024).toFixed(2)} / ${(g.vram_total_mb / 1024).toFixed(1)} GB · ${g.power_w.toFixed(0)}W`;
+      document.getElementById("barVram").style.width = `${(g.vram_used_mb / g.vram_total_mb * 100).toFixed(1)}%`;
+    }
+    document.getElementById("kCpu").textContent = `${d.cpu_pct.toFixed(0)}% CPU`;
+    document.getElementById("kRam").textContent = `${d.ram_used_gb} / ${d.ram_total_gb} GB (${d.ram_pct.toFixed(0)}%)`;
+    document.getElementById("barRam").style.width = `${d.ram_pct}%`;
+
+    const cks = Object.entries(h.checkpoints || {});
+    document.getElementById("ckptChips").innerHTML = cks.length
+      ? cks.map(([k, v]) => `<span class="ckpt-chip">${k} · ${v.size_mb} MB</span>`).join("")
+      : `<span class="dim" style="font-size:11px;">No checkpoints saved yet</span>`;
+
+    if (document.getElementById("tab-monitor").classList.contains("active")) renderAllCharts(d);
+
+    const lb = document.getElementById("logBox");
+    if (h.tail_lines && h.tail_lines.length) {
+      const atBot = lb.scrollHeight - lb.scrollTop - lb.clientHeight < 40;
+      lb.textContent = h.tail_lines.join("\n");
+      if (atBot) lb.scrollTop = lb.scrollHeight;
+    }
+  } catch (e) {
+    document.getElementById("stateText").textContent = "Offline";
+    document.getElementById("stateBadge").className = "state-pill";
+  }
+}
+
+async function startTraining() {
+  const [preAcc, sftAcc] = document.getElementById("cfgAccum").value.split(",").map(Number);
+  const trk = document.getElementById("cfgTrack").value;
+  const body = {
+    run_name: document.getElementById("cfgRunName").value.trim() || "quaver-ar-42m-v7-turbo",
+    stage: document.getElementById("cfgStage").value,
+    pretrain_steps: Number(document.getElementById("cfgPreSteps").value),
+    sft_steps: Number(document.getElementById("cfgSftSteps").value),
+    muon_lr: Number(document.getElementById("cfgPreLr").value),
+    sft_muon_lr: Number(document.getElementById("cfgSftLr").value),
+    grad_accum: preAcc,
+    sft_grad_accum: sftAcc,
+    no_wandb: trk.startsWith("nowandb"),
+    compile_mode: trk.endsWith("eager") ? "none" : "regional",
+  };
+  const r = await fetch("/api/train/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json();
+  toast(d.message || d.error || "Started");
+  pollStatus();
+}
+async function ctrlTrain(action) {
+  const r = await fetch(`/api/train/${action}`, { method: "POST" });
+  const d = await r.json();
+  toast(d.message || d.error || "Done");
+  pollStatus();
+}
+async function ctrlStop() {
+  if (!confirm("Save checkpoint cleanly and stop training to free GPU VRAM?")) return;
+  const r = await fetch("/api/train/stop", { method: "POST" });
+  const d = await r.json();
+  toast(d.message || d.error || "Stopped");
+  pollStatus();
+}
+
+/* ===== TEST STUDIO ===== */
+function setTestMode(m) {
+  testMode = m;
+  if (m !== "val") stopValPreview();
+  document.getElementById("srcValPane").style.display = m === "val" ? "block" : "none";
+  document.getElementById("srcUploadPane").style.display = m === "upload" ? "block" : "none";
+  document.getElementById("srcValBtn").className = m === "val" ? "active" : "";
+  document.getElementById("srcUploadBtn").className = m === "upload" ? "active" : "";
+}
+function setDiff(d) {
+  document.getElementById("tDiff").value = d;
+  document.getElementById("vDiff").textContent = Number(d).toFixed(1) + "★";
+}
+async function loadCheckpoints() {
+  const r = await fetch("/api/checkpoints");
+  ckptCatalog = await r.json();
+  const sel = document.getElementById("tCkpt");
+  sel.innerHTML = ckptCatalog.map(c => `<option value="${c.relpath}">${c.label}</option>`).join("");
+}
+function diffStyle(d) {
+  if (d < 8) return { bg: "rgba(52,211,153,.15)", fg: "#34d399" };
+  if (d < 15) return { bg: "rgba(79,156,255,.15)", fg: "#4f9cff" };
+  if (d < 22) return { bg: "rgba(251,191,36,.15)", fg: "#fbbf24" };
+  return { bg: "rgba(248,113,113,.15)", fg: "#f87171" };
+}
+let playingValPreviewId = null;
+function stopValPreview() {
+  const va = document.getElementById("valPreviewAudio");
+  if (va && !va.paused) va.pause();
+  playingValPreviewId = null;
+  filterValSongs();
+}
+function syncValPreviewPlayer(s, autoPlay = false) {
+  const va = document.getElementById("valPreviewAudio");
+  const titleEl = document.getElementById("valPreviewTitle");
+  const metaEl = document.getElementById("valPreviewMeta");
+  if (!s || !va) return;
+  titleEl.textContent = `${s.artist} — ${s.title}`;
+  metaEl.textContent = `${s.bpm} BPM · ${s.diff.toFixed(1)}★`;
+  const targetUrl = `/api/val_audio/${s.map_id}`;
+  const curPath = va.dataset.mapId || "";
+  if (curPath !== String(s.map_id)) {
+    va.pause();
+    playingValPreviewId = null;
+    va.dataset.mapId = String(s.map_id);
+    va.src = targetUrl;
+    va.load();
+  }
+  if (autoPlay) {
+    va.play().then(() => {
+      playingValPreviewId = s.map_id;
+      filterValSongs();
+    }).catch(() => {});
+  }
+}
+function toggleValPreview(ev, mid) {
+  ev.stopPropagation();
+  const va = document.getElementById("valPreviewAudio");
+  if (playingValPreviewId === mid && va && !va.paused) {
+    va.pause();
+    playingValPreviewId = null;
+    filterValSongs();
+    return;
+  }
+  selectValSong(mid, true);
+}
+function selectValSong(mid, autoPlay = false) {
+  selectedValId = mid;
+  const s = allValSongs.find(x => x.map_id === mid);
+  if (s) {
+    setDiff(Math.max(1, Math.min(30, Math.round(s.diff * 2) / 2)));
+    syncValPreviewPlayer(s, autoPlay);
+  }
+  filterValSongs();
+}
+function filterValSongs() {
+  const q = (document.getElementById("valFilter").value || "").toLowerCase();
+  const filtered = allValSongs.filter(s => `${s.artist} ${s.title} ${s.map_id} ${s.diff} ${s.bpm}`.toLowerCase().includes(q));
+  document.getElementById("valSongList").innerHTML = filtered.slice(0, 120).map(s => {
+    const dc = diffStyle(s.diff);
+    const isPlaying = playingValPreviewId === s.map_id;
+    return `<div class="song-row${s.map_id === selectedValId ? " selected" : ""}" onclick="selectValSong(${s.map_id})">
+      <div class="song-row-left">
+        <button class="row-play${isPlaying ? " playing" : ""}" title="${isPlaying ? "Pause preview" : "Preview audio"}" onclick="toggleValPreview(event, ${s.map_id})">${isPlaying ? "❚❚" : "▶"}</button>
+        <div style="min-width:0;">
+          <div class="song-title">${s.title}</div>
+          <div class="song-sub">${s.artist} · ${s.bpm} BPM · Human LN ${(s.ln_ratio * 100).toFixed(0)}%</div>
+        </div>
+      </div>
+      <span class="diff-pill" style="background:${dc.bg};color:${dc.fg};">${s.diff.toFixed(1)}★</span>
+    </div>`;
+  }).join("");
+}
+function onPickUpload() {
+  const f = document.getElementById("audioFile").files[0];
+  if (f) {
+    document.getElementById("uploadName").textContent = f.name;
+    document.getElementById("uploadSub").textContent = `${(f.size / 1e6).toFixed(1)} MB ready`;
+  }
+}
+function renderGenSteps(steps, activeIdx, allDone) {
+  const el = document.getElementById("genSteps");
+  el.innerHTML = steps.map((label, i) => {
+    const cls = allDone || i < activeIdx ? "done" : (i === activeIdx ? "active" : "");
+    const mark = allDone || i < activeIdx ? "✓ " : "";
+    return `<div class="gen-step ${cls}"><span class="dot"></span><span>${mark}${label}</span></div>`;
+  }).join("");
+}
+function updateGenProgressUI({ mode, state, stage, detail, pct, elapsedS, steps, stageIdx }) {
+  const box = document.getElementById("genProgressBox");
+  box.style.display = "block";
+  box.className = "gen-progress " + (state || "active");
+  document.getElementById("genStageTitle").textContent = stage || "Generating…";
+  document.getElementById("genStageDetail").textContent = detail || "";
+  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+  document.getElementById("genPct").textContent = `${Math.round(clamped)}%`;
+  document.getElementById("genBarFill").style.width = `${clamped.toFixed(1)}%`;
+  if (elapsedS != null) document.getElementById("genTimer").textContent = `${Number(elapsedS).toFixed(1)}s`;
+  if (steps && steps.length) renderGenSteps(steps, stageIdx ?? 0, state === "done");
+}
+let genMode = "single";
+let lastGenResult = null;
+let activeMapsetIdx = 0;
+
+function setGenMode(m) {
+  genMode = m;
+  document.getElementById("modeSingleBtn").classList.toggle("active", m === "single");
+  document.getElementById("modeMapsetBtn").classList.toggle("active", m === "mapset");
+  document.getElementById("singleDiffBox").style.display = m === "single" ? "block" : "none";
+  document.getElementById("singleSliderWrap").style.display = m === "single" ? "flex" : "none";
+  document.getElementById("mapsetDiffBox").style.display = m === "mapset" ? "block" : "none";
+  document.getElementById("mapsetGridWrap").style.display = m === "mapset" ? "grid" : "none";
+  document.getElementById("btnGen").textContent = m === "mapset" ? "⚡ Generate 4-Diff Mapset" : "⚡ Generate 4K Map";
+}
+function setMapsetSpread(a, b, c, d) {
+  document.getElementById("msD0").value = a;
+  document.getElementById("msD1").value = b;
+  document.getElementById("msD2").value = c;
+  document.getElementById("msD3").value = d;
+}
+async function importToGame(game) {
+  if (!lastGenResult || !lastGenResult.gen_id) return;
+  try {
+    const r = await fetch(`/api/import/${lastGenResult.gen_id}/${game}`, { method: "POST" });
+    const d = await r.json();
+    toast(d.message || (d.ok ? "Imported!" : "Import failed."));
+  } catch (e) {
+    toast("Import error: " + e);
+  }
+}
+function selectMapsetTier(idx) {
+  if (!lastGenResult || !lastGenResult.charts || !lastGenResult.charts[idx]) return;
+  activeMapsetIdx = idx;
+  const d = lastGenResult;
+  const ch = d.charts[idx];
+  document.querySelectorAll("#mapsetTabs button").forEach((b, i) => b.classList.toggle("active", i === idx));
+  document.getElementById("dlQua").href = `/api/download/${d.gen_id}/qua?idx=${idx}`;
+  document.getElementById("dlOsu").href = `/api/download/${d.gen_id}/osu?idx=${idx}`;
+  const err = Math.abs(ch.actual_diff - ch.target_diff);
+  const tiles = [
+    { lbl: "Quaver Diff", num: `${ch.actual_diff}★`, sub: `${ch.tier_name} · Target ${ch.target_diff}★`, color: err <= 1.5 ? "var(--green)" : "var(--amber)" },
+    { lbl: "Notes", num: ch.notes.toLocaleString(), sub: d.gt_notes != null ? `Human GT: ${d.gt_notes.toLocaleString()}` : `${d.bpm || "?"} BPM` },
+    { lbl: "LN Ratio", num: `${ch.actual_ln}%`, sub: "Auto-LN" },
+    { lbl: "Hand Balance", num: `${ch.left_hand_pct}% / ${(100 - ch.left_hand_pct).toFixed(1)}%`, sub: "Left / Right" },
+  ];
+  if (ch.onset_f1 != null) tiles.push({ lbl: "Onset F1", num: `${ch.onset_f1}%`, sub: "±30ms vs Human", color: "var(--cyan)" });
+  tiles.push({ lbl: "Architecture", num: "QuaverAR v8", sub: "4-Diff Mapset" });
+  renderTiles("resStats", tiles);
+  currentPreview = ch.preview;
+  document.getElementById("timeScrub").max = currentPreview.duration_ms;
+  drawRoll("rollCanvas", currentPreview, currentTimeMs, "vTime", "timeScrub");
+}
+
+async function runGenerate() {
+  const btn = document.getElementById("btnGen"), st = document.getElementById("genStatus");
+  if (testMode === "val" && !selectedValId) { toast("Pick a validation song first."); return; }
+  const uploadFile = testMode === "upload" ? document.getElementById("audioFile").files[0] : null;
+  if (testMode === "upload" && !uploadFile) { toast("Choose an audio file first."); return; }
+
+  const defaultSteps = testMode === "val"
+    ? ["Load Model", "Decode 4K Chart", "Calibrate Diff", "Pack Audio & .qp"]
+    : ["Beat Tracking", "Audio Encoding", "Decode 4K Chart", "Pack .qp"];
+  const songLabel = testMode === "val"
+    ? ((allValSongs.find(x => x.map_id === selectedValId) || {}).title || `Map ${selectedValId}`)
+    : uploadFile.name;
+
+  btn.disabled = true;
+  btn.innerHTML = `<span class="btn-spin"></span> Generating…`;
+  st.textContent = "";
+
+  const t0 = performance.now();
+  let lastPct = 3;
+  let lastSteps = defaultSteps;
+  let lastStageIdx = 0;
+  let pollBusy = false;
+  let finished = false;
+  const stageCaps = testMode === "val" ? [15, 81, 89, 96] : [22, 46, 88, 96];
+
+  stopValPreview();
+  updateGenProgressUI({
+    mode: testMode, state: "active",
+    stage: testMode === "val" ? "Loading checkpoint…" : "Uploading & starting…",
+    detail: songLabel,
+    pct: lastPct, elapsedS: 0, steps: defaultSteps, stageIdx: 0,
+  });
+
+  const tickTimer = setInterval(() => {
+    if (finished) return;
+    const elapsed = (performance.now() - t0) / 1000;
+    document.getElementById("genTimer").textContent = `${elapsed.toFixed(1)}s`;
+    // Strictly monotonic gentle micro-creep during long opaque stages (never moves backward!)
+    const cap = stageCaps[Math.min(lastStageIdx, stageCaps.length - 1)] ?? 95;
+    if (lastPct < cap) {
+      lastPct = Math.min(cap, lastPct + 0.12);
+      document.getElementById("genBarFill").style.width = `${lastPct.toFixed(1)}%`;
+      document.getElementById("genPct").textContent = `${Math.round(lastPct)}%`;
+    }
+  }, 120);
+
+  const pollTimer = setInterval(async () => {
+    if (pollBusy || finished) return;
+    pollBusy = true;
+    try {
+      const pr = await fetch("/api/generate/progress", { cache: "no-store" });
+      if (pr.ok) {
+        const p = await pr.json();
+        if (p && p.active) {
+          lastPct = Math.max(lastPct, Number(p.pct) || 0);
+          lastSteps = (p.steps && p.steps.length) ? p.steps : lastSteps;
+          lastStageIdx = Math.max(lastStageIdx, Number(p.stage_idx) || 0);
+          updateGenProgressUI({
+            mode: testMode, state: "active",
+            stage: p.stage, detail: p.detail,
+            pct: lastPct, elapsedS: (performance.now() - t0) / 1000,
+            steps: lastSteps, stageIdx: lastStageIdx,
+          });
+        }
+      }
+    } catch (_) {} finally { pollBusy = false; }
+  }, 240);
+
+  try {
+    const common = {
+      ckpt: document.getElementById("tCkpt").value,
+      diff: Number(document.getElementById("tDiff").value),
+      mode: genMode,
+    };
+    if (genMode === "mapset") {
+      common.mapset_tiers = [
+        { name: "Easy", diff: Number(document.getElementById("msD0").value) || 6 },
+        { name: "Normal", diff: Number(document.getElementById("msD1").value) || 11 },
+        { name: "Hard", diff: Number(document.getElementById("msD2").value) || 16 },
+        { name: "Insane", diff: Number(document.getElementById("msD3").value) || 22 },
+      ];
+    }
+    let resp;
+    if (testMode === "val") {
+      resp = await fetch("/api/generate/val", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...common, map_id: selectedValId }) });
+    } else {
+      const fd = new FormData(); fd.append("file", uploadFile); fd.append("params", JSON.stringify(common));
+      resp = await fetch("/api/generate/upload", { method: "POST", body: fd });
+    }
+    const d = await resp.json();
+    finished = true;
+    const totalS = ((performance.now() - t0) / 1000);
+    if (!resp.ok || d.error) {
+      const msg = d.error || resp.statusText || "Generation failed";
+      toast("Error: " + msg);
+      st.textContent = "Failed";
+      updateGenProgressUI({
+        mode: testMode, state: "error",
+        stage: "Generation failed", detail: msg,
+        pct: Math.max(lastPct, 10), elapsedS: totalS,
+        steps: lastSteps, stageIdx: lastStageIdx,
+      });
+      return;
+    }
+    updateGenProgressUI({
+      mode: testMode, state: "done",
+      stage: "Map ready!",
+      detail: `${d.title} · ${d.actual_diff}★ (${d.notes.toLocaleString()} notes) on ${d.device.toUpperCase()}`,
+      pct: 100, elapsedS: d.elapsed_s ?? totalS,
+      steps: lastSteps, stageIdx: lastSteps.length,
+    });
+    st.textContent = `Generated in ${d.elapsed_s}s on ${d.device.toUpperCase()}`;
+    showResult(d);
+  } catch (e) {
+    finished = true;
+    toast("Error: " + e); st.textContent = "Error";
+    updateGenProgressUI({
+      mode: testMode, state: "error",
+      stage: "Generation error", detail: String(e),
+      pct: Math.max(lastPct, 10), elapsedS: (performance.now() - t0) / 1000,
+      steps: lastSteps, stageIdx: lastStageIdx,
+    });
+  } finally {
+    finished = true;
+    clearInterval(tickTimer);
+    clearInterval(pollTimer);
+    btn.disabled = false;
+    btn.innerHTML = genMode === "mapset" ? "⚡ Generate 4-Diff Mapset" : "⚡ Generate 4K Map";
+  }
+}
+function renderTiles(id, tiles) {
+  document.getElementById(id).innerHTML = tiles.map(t => `<div class="stat-tile"><div class="lbl">${t.lbl}</div><div class="num" style="color:${t.color || 'var(--text)'}">${t.num}</div><div class="sub">${t.sub || ""}</div></div>`).join("");
+  const meanings = {
+    "Quaver Diff": "Quaver's measured star rating for the generated map, alongside the difficulty you asked for.",
+    "Actual Diff": "How hard Quaver rates the generated map in stars.",
+    "Notes": "The total number of taps and hold notes. Human GT is the count in the human chart.",
+    "LN Ratio": "The share of notes you hold down. Auto means the model chose the amount.",
+    "Hand Balance": "The shares of notes in the left two lanes and right two lanes.",
+    "Hand Bal": "The share of notes in the left two lanes.",
+    "Onset F1": "How well note starts match the human chart within 30 milliseconds, counting both extra and missed starts.",
+    "Architecture": "The type of model that made this chart. QuaverAR picks one event at a time. DiT fills in a chart over several passes.",
+    "BPM": "Beats per minute at the first timing point.",
+    "Timing Pts": "How many times the chart sets a beat timing or tempo."
+  };
+  document.getElementById(id).querySelectorAll(".lbl").forEach(label => {
+    attachCardHelp(label, { [label.textContent]: meanings[label.textContent] });
+  });
+}
+function showResult(d) {
+  lastGenResult = d;
+  activeMapsetIdx = 0;
+  document.getElementById("resultCard").style.display = "block";
+  document.getElementById("resTitle").textContent = d.title;
+  document.getElementById("dlQua").href = `/api/download/${d.gen_id}/qua`;
+  document.getElementById("dlQp").href = `/api/download/${d.gen_id}/qp`;
+  document.getElementById("dlOsu").href = `/api/download/${d.gen_id}/osu`;
+  document.getElementById("dlOsz").href = `/api/download/${d.gen_id}/osz`;
+
+  const tabsEl = document.getElementById("mapsetTabs");
+  if (d.charts && d.charts.length > 1) {
+    tabsEl.style.display = "inline-flex";
+    tabsEl.innerHTML = d.charts.map((c, i) =>
+      `<button class="${i === 2 ? 'active' : ''}" onclick="selectMapsetTier(${i})">${c.tier_name} (${c.actual_diff}★)</button>`
+    ).join("");
+    const ap = document.getElementById("audioPlayer");
+    if (d.audio_path) { ap.src = `/api/audio/${d.gen_id}`; ap.style.display = "block"; } else { ap.removeAttribute("src"); ap.style.display = "none"; }
+    currentTimeMs = 0;
+    document.getElementById("timeScrub").value = 0;
+    selectMapsetTier(Math.min(2, d.charts.length - 1));
+    document.getElementById("resultCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
+  tabsEl.style.display = "none";
+  tabsEl.innerHTML = "";
+
+  const err = Math.abs(d.actual_diff - d.target_diff);
+  const tiles = [
+    { lbl: "Quaver Diff", num: `${d.actual_diff}★`, sub: `Target ${d.target_diff}★`, color: err <= 1.5 ? "var(--green)" : "var(--amber)" },
+    { lbl: "Notes", num: d.notes.toLocaleString(), sub: d.gt_notes != null ? `Human GT: ${d.gt_notes.toLocaleString()}` : `${d.bpm || "?"} BPM` },
+    { lbl: "LN Ratio", num: `${d.actual_ln}%`, sub: d.auto_ln ? (d.gt_ln != null ? `Auto (Human ${d.gt_ln}%)` : "Auto-LN") : `Target ${d.target_ln}%` },
+    { lbl: "Hand Balance", num: `${d.left_hand_pct}% / ${(100 - d.left_hand_pct).toFixed(1)}%`, sub: "Left / Right" },
+  ];
+  if (d.onset_f1 != null) tiles.push({ lbl: "Onset F1", num: `${d.onset_f1}%`, sub: "±30ms vs Human", color: "var(--cyan)" });
+  tiles.push({ lbl: "Architecture", num: d.arch === "quaver_ar" ? "QuaverAR" : "DiT", sub: d.ckpt.split("/")[0] });
+  renderTiles("resStats", tiles);
+
+  currentPreview = d.preview; currentTimeMs = 0;
+  document.getElementById("timeScrub").max = currentPreview.duration_ms;
+  document.getElementById("timeScrub").value = 0;
+  const ap = document.getElementById("audioPlayer");
+  if (d.audio_path) { ap.src = `/api/audio/${d.gen_id}`; ap.style.display = "block"; } else { ap.removeAttribute("src"); ap.style.display = "none"; }
+  drawRoll("rollCanvas", currentPreview, 0, "vTime", "timeScrub");
+  document.getElementById("resultCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function scrubTo(ms) {
+  currentTimeMs = ms;
+  const ap = document.getElementById("audioPlayer");
+  if (ap && ap.src) ap.currentTime = ms / 1000;
+  drawRoll("rollCanvas", currentPreview, currentTimeMs, "vTime", "timeScrub");
+}
+
+/* ===== 4K PIANO-ROLL VISUALIZER ===== */
+const LANE_COLORS = ["#4f9cff", "#22d3ee", "#22d3ee", "#4f9cff"];
+function drawRoll(canvasId, prev, tMs, lblId, scrubId) {
+  const c = document.getElementById(canvasId);
+  if (!c || !prev) return;
+  const ctx = c.getContext("2d"), w = c.width, h = c.height;
+  ctx.fillStyle = "#06090f"; ctx.fillRect(0, 0, w, h);
+  const padX = 20, laneW = (w - padX * 2) / 4, hitY = h - 44;
+  const pxPerMs = 0.34 * scrollMult, winMs = (hitY + 30) / pxPerMs;
+
+  // Lane dividers & receptors
+  for (let l = 0; l < 4; l++) {
+    const lx = padX + l * laneW;
+    ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.strokeRect(lx, 0, laneW, h);
+    ctx.fillStyle = "rgba(255,255,255,.05)"; ctx.fillRect(lx + 4, hitY - 5, laneW - 8, 10);
+  }
+  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(padX, hitY); ctx.lineTo(w - padX, hitY); ctx.stroke();
+
+  // Notes (downscroll: future above hitY, hits at hitY)
+  for (const o of prev.objects) {
+    const dt = o.t - tMs;
+    const endDt = (o.e > o.t ? o.e : o.t) - tMs;
+    if (endDt < -80 || dt > winMs) continue;
+    const lx = padX + (o.l - 1) * laneW, col = LANE_COLORS[o.l - 1] || "#4f9cff";
+    const yHead = hitY - dt * pxPerMs;
+    if (o.e > o.t) {
+      const yTail = hitY - endDt * pxPerMs;
+      ctx.fillStyle = col + "55";
+      ctx.fillRect(lx + 11, yTail, laneW - 22, Math.max(4, yHead - yTail));
+      ctx.fillStyle = col;
+      ctx.fillRect(lx + 8, yTail - 2, laneW - 16, 4);
+    }
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.roundRect(lx + 6, yHead - 6, laneW - 12, 12, 4);
+    ctx.fill();
+  }
+  if (lblId) document.getElementById(lblId).textContent = fmtMs(tMs);
+  if (scrubId) document.getElementById(scrubId).value = Math.round(tMs);
+}
+
+function animLoop() {
+  const ap = document.getElementById("audioPlayer");
+  if (ap && !ap.paused && currentPreview) {
+    currentTimeMs = ap.currentTime * 1000;
+    drawRoll("rollCanvas", currentPreview, currentTimeMs, "vTime", "timeScrub");
+  }
+  const sap = document.getElementById("sAudioPlayer");
+  if (sap && !sap.paused && sPreview) {
+    sTimeMs = sap.currentTime * 1000;
+    drawRoll("sRollCanvas", sPreview, sTimeMs, "sTime", "sScrub");
+  }
+  requestAnimationFrame(animLoop);
+}
+
+/* ===== EVAL SAMPLES ===== */
+async function loadSamples() {
+  const r = await fetch("/api/samples");
+  const groups = await r.json();
+  const el = document.getElementById("samplesList");
+  if (!groups.length) { el.innerHTML = `<div class="muted" style="padding:12px;">No eval samples saved for this run yet. They appear automatically after each eval step.</div>`; return; }
+  el.innerHTML = groups.map(g => `
+    <div class="step-group">
+      <div class="step-hdr">${g.label}</div>
+      ${g.files.map(f => `<div class="song-row" onclick="openSample('${g.dir}', '${f.name}', ${f.map_id ?? 'null'}, '${(f.title||'').replace(/'/g,'')}')">
+        <div style="min-width:0;"><div class="song-title">${f.title}</div><div class="song-sub">${f.artist || f.name}</div></div>
+        <span class="diff-pill" style="background:var(--surface-3);color:var(--text);">${f.target_diff != null ? f.target_diff.toFixed(1) + '★' : f.size_kb + 'K'}</span>
+      </div>`).join("")}
+    </div>
+  `).join("");
+}
+async function openSample(dir, name, mid, title) {
+  const r = await fetch(`/api/sample_preview?dir=${encodeURIComponent(dir)}&file=${encodeURIComponent(name)}`);
+  const d = await r.json();
+  if (d.error) { toast(d.error); return; }
+  document.getElementById("sTitle").textContent = `${title || name} (${dir})`;
+  const dl = document.getElementById("sDlQp");
+  dl.href = `/api/sample_qp?dir=${encodeURIComponent(dir)}&file=${encodeURIComponent(name)}`;
+  dl.style.display = "";
+  renderTiles("sStats", [
+    { lbl: "Actual Diff", num: `${d.actual_diff}★`, color: "var(--green)" },
+    { lbl: "Notes", num: d.notes.toLocaleString() },
+    { lbl: "LN Ratio", num: `${d.actual_ln}%` },
+    { lbl: "Hand Bal", num: `${d.left_hand_pct}%` },
+    { lbl: "BPM", num: `${d.bpm}` },
+    { lbl: "Timing Pts", num: `${d.timing_points}` },
+  ]);
+  sPreview = d; sTimeMs = 0;
+  document.getElementById("sScrub").max = d.duration_ms;
+  const sap = document.getElementById("sAudioPlayer");
+  if (mid) { sap.src = `/api/val_audio/${mid}`; sap.style.display = "block"; } else { sap.removeAttribute("src"); sap.style.display = "none"; }
+  drawRoll("sRollCanvas", sPreview, 0, "sTime", "sScrub");
+}
+
+/* ===== INIT ===== */
+window.addEventListener("DOMContentLoaded", async () => {
+  document.querySelectorAll("[data-help]").forEach(el => attachCardHelp(el, helpTerms[el.dataset.help]));
+  ["lossChart", "decompChart", "genChart"].forEach(attachHover);
+  const vs = await (await fetch("/api/val_songs")).json();
+  allValSongs = vs;
+  document.getElementById("srcValBtn").textContent = `Val Songs (${vs.length})`;
+  const va = document.getElementById("valPreviewAudio");
+  if (va) {
+    va.addEventListener("play", () => {
+      const mid = Number(va.dataset.mapId || selectedValId);
+      playingValPreviewId = mid || null;
+      const ap = document.getElementById("audioPlayer");
+      if (ap && !ap.paused) ap.pause();
+      filterValSongs();
+    });
+    const onStop = () => { playingValPreviewId = null; filterValSongs(); };
+    va.addEventListener("pause", onStop);
+    va.addEventListener("ended", onStop);
+  }
+  const apMain = document.getElementById("audioPlayer");
+  if (apMain) apMain.addEventListener("play", () => stopValPreview());
+  if (vs.length) {
+    const defSong = vs[Math.floor(vs.length / 2)];
+    selectedValId = defSong.map_id;
+    syncValPreviewPlayer(defSong, false);
+  }
+  filterValSongs();
+  await loadCheckpoints();
+  await pollStatus();
+  setInterval(pollStatus, 2500);
+  requestAnimationFrame(animLoop);
+});
+</script>
+</body>
+</html>
