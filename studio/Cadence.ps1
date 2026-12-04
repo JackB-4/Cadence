@@ -1008,7 +1008,7 @@ function Set-SelectedSong([string]$path) {
     $script:SelectedAudio = $fi.FullName
     $DropTitle.Text = $fi.Name
     $mb = [math]::Round($fi.Length / 1MB, 2)
-    $DropSub.Text = "$mb MB  ·  Ready to generate (drop or click to replace)"
+    $DropSub.Text = "$mb MB  $([char]0x00B7)  Ready to generate (drop or click to replace)"
     $DropIcon.Text = [char]0x2713
     $DropDash.Stroke = $bc.ConvertFromString("#F28FB1")
     $ext = $fi.Extension.ToLower()
