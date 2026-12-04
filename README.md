@@ -40,6 +40,8 @@ irm https://raw.githubusercontent.com/JackB-4/Cadence/main/studio/install.ps1 | 
 
 That sets up an isolated Python environment (using `uv` for fast parallel installs), installs PyTorch for your GPU/CPU, downloads the **Cadence (70M)** weights from [HuggingFace](https://huggingface.co/JackertheHacker/Cadence), creates Desktop & Start Menu shortcuts, and launches Cadence.
 
+> **First-time audio setup:** Cadence uses HuggingFace’s free [Muscriptor](https://huggingface.co/MuScriptor/muscriptor-small) audio encoder. If you’re already logged into HuggingFace on your PC it works automatically; otherwise Cadence guides you through a 20-second in-app click-and-paste setup (no terminal commands needed).
+
 ### Uninstall
 
 Click **Uninstall** in the bottom-right corner of the app, or run:

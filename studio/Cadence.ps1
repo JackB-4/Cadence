@@ -629,12 +629,92 @@ Write-CadenceLog "=== Launching Cadence UI (InstallDir=$InstallDir, AppDir=$AppD
             <TextBlock x:Name="TxtHwFoot" Text="Detecting GPU..." FontSize="11" Foreground="#968FA3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="560"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <Button x:Name="BtnHfSetup" Content="HF Setup" Padding="9,3" FontSize="11" Margin="0,0,6,0" Background="#311726" Foreground="#F6A4C2" BorderBrush="#8A3F61" Visibility="Collapsed" Style="{StaticResource ChipBtn}"/>
             <Button x:Name="BtnLogs" Content="Log" Padding="9,3" FontSize="11" Margin="0,0,6,0" Style="{StaticResource ChipBtn}"/>
             <Button x:Name="BtnOpenDir" Content="Maps" Padding="9,3" FontSize="11" Margin="0,0,6,0" Style="{StaticResource ChipBtn}"/>
             <Button x:Name="BtnUninstall" Content="Uninstall" Padding="9,3" FontSize="11" Margin="0" Background="#251319" Foreground="#F39AAA" BorderBrush="#5C2434" Style="{StaticResource ChipBtn}"/>
           </StackPanel>
         </Grid>
       </Border>
+
+      <!-- One-Time Free HuggingFace / Muscriptor Setup Modal Overlay (Zero Terminal Required) -->
+      <Grid x:Name="AuthModal" Grid.Row="1" Grid.RowSpan="2" Background="#D80A090F" Visibility="Collapsed">
+        <Border Width="520" Background="#16141D" BorderBrush="#6B3751" BorderThickness="1.2" CornerRadius="14" Padding="20" VerticalAlignment="Center" HorizontalAlignment="Center">
+          <StackPanel>
+            <Grid Margin="0,0,0,8">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="24" Height="24" CornerRadius="7" Background="#F28FB1" Margin="0,0,10,0">
+                  <TextBlock Text="HF" FontSize="11" FontWeight="Black" Foreground="#140B10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="One-Time Free Audio Setup" FontSize="15.5" FontWeight="Bold" Foreground="#F7F5FA" VerticalAlignment="Center"/>
+              </StackPanel>
+              <Button x:Name="BtnAuthClose" Content="&#x2715;" Style="{StaticResource WinBtn}" HorizontalAlignment="Right"/>
+            </Grid>
+
+            <TextBlock Text="Cadence uses HuggingFace's free Muscriptor model to analyze songs. Quick 20-second setup (only needed once):"
+                       FontSize="12" Foreground="#B5AEBF" TextWrapping="Wrap" Margin="0,0,0,14"/>
+
+            <!-- Step 1: Accept License -->
+            <Border Background="#111017" BorderBrush="#2D2432" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,9">
+              <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Border Width="22" Height="22" CornerRadius="6" Background="#3B2130" Margin="0,0,10,0">
+                    <TextBlock Text="1" FontSize="12" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <StackPanel>
+                    <TextBlock Text="Accept the free Muscriptor license" FontSize="12.5" FontWeight="SemiBold" Foreground="#F4F2F8"/>
+                    <TextBlock Text="Click 'Agree and access repository' (instant auto-approval)" FontSize="10.5" Foreground="#8C8498"/>
+                  </StackPanel>
+                </StackPanel>
+                <Button x:Name="BtnOpenLicense" Content="Open License &#x2197;" Style="{StaticResource GhostBtn}" Padding="11,6" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+
+            <!-- Step 2: Create Free Read Token -->
+            <Border Background="#111017" BorderBrush="#2D2432" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,9">
+              <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Border Width="22" Height="22" CornerRadius="6" Background="#3B2130" Margin="0,0,10,0">
+                    <TextBlock Text="2" FontSize="12" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <StackPanel>
+                    <TextBlock Text="Create a free Read token &amp; copy it" FontSize="12.5" FontWeight="SemiBold" Foreground="#F4F2F8"/>
+                    <TextBlock Text="Pre-filled as Read-only token named 'Cadence'" FontSize="10.5" Foreground="#8C8498"/>
+                  </StackPanel>
+                </StackPanel>
+                <Button x:Name="BtnOpenToken" Content="Get Read Token &#x2197;" Style="{StaticResource GhostBtn}" Padding="11,6" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+
+            <!-- Step 3: Paste & Verify -->
+            <Border Background="#111017" BorderBrush="#2D2432" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+              <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                  <Border Width="22" Height="22" CornerRadius="6" Background="#3B2130" Margin="0,0,10,0">
+                    <TextBlock Text="3" FontSize="12" FontWeight="Bold" Foreground="#F28FB1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <TextBlock Text="Paste your token and verify" FontSize="12.5" FontWeight="SemiBold" Foreground="#F4F2F8" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="7"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="7"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBox x:Name="InHfToken" Grid.Column="0" Style="{StaticResource DarkInput}" Tag="Paste HuggingFace token (hf_...)"/>
+                  <Button x:Name="BtnPasteToken" Grid.Column="2" Content="Paste" Style="{StaticResource GhostBtn}" Padding="11,6" FontSize="11.5"/>
+                  <Button x:Name="BtnVerifyToken" Grid.Column="4" Content="Verify &amp; Save" Style="{StaticResource RoseBtn}" Padding="14,6" FontSize="12"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="TxtAuthStatus" Text="Saved locally inside Cadence only (removed automatically if you uninstall)."
+                       FontSize="11" Foreground="#9B93A6" TextWrapping="Wrap"/>
+          </StackPanel>
+        </Border>
+      </Grid>
     </Grid>
   </Border>
 </Window>
@@ -704,9 +784,18 @@ $BtnExpQp         = $window.FindName("BtnExpQp")
 $BtnExpOsz        = $window.FindName("BtnExpOsz")
 $DotStatus        = $window.FindName("DotStatus")
 $TxtHwFoot        = $window.FindName("TxtHwFoot")
+$BtnHfSetup       = $window.FindName("BtnHfSetup")
 $BtnLogs          = $window.FindName("BtnLogs")
 $BtnOpenDir       = $window.FindName("BtnOpenDir")
 $BtnUninstall     = $window.FindName("BtnUninstall")
+$AuthModal        = $window.FindName("AuthModal")
+$BtnAuthClose     = $window.FindName("BtnAuthClose")
+$BtnOpenLicense   = $window.FindName("BtnOpenLicense")
+$BtnOpenToken     = $window.FindName("BtnOpenToken")
+$InHfToken        = $window.FindName("InHfToken")
+$BtnPasteToken    = $window.FindName("BtnPasteToken")
+$BtnVerifyToken   = $window.FindName("BtnVerifyToken")
+$TxtAuthStatus    = $window.FindName("TxtAuthStatus")
 
 # Global UI crash & exception catcher (never silently exits!)
 $window.Dispatcher.add_UnhandledException({
@@ -739,6 +828,43 @@ $script:WorkerDied    = $false
 $script:LastErrLine   = ""
 $script:StartTime     = [DateTime]::UtcNow
 $script:SnapshotSaved = $false
+$script:AuthOk        = $true
+$script:AuthChecked   = $false
+
+function Open-AuthModal([string]$msg = "") {
+    if ($msg) {
+        $TxtAuthStatus.Text = $msg
+        $TxtAuthStatus.Foreground = $bc.ConvertFromString("#F6A4C2")
+    }
+    $AuthModal.Visibility = "Visible"
+}
+
+$BtnHfSetup.Add_Click({ Open-AuthModal })
+$BtnAuthClose.Add_Click({ $AuthModal.Visibility = "Collapsed" })
+$BtnOpenLicense.Add_Click({
+    Start-Process "https://huggingface.co/MuScriptor/muscriptor-small"
+    $TxtAuthStatus.Text = "Opened license page - click 'Agree and access repository', then verify below."
+    $TxtAuthStatus.Foreground = $bc.ConvertFromString("#B5AEBF")
+})
+$BtnOpenToken.Add_Click({
+    Start-Process "https://huggingface.co/settings/tokens/new?tokenType=read&name=Cadence"
+    $TxtAuthStatus.Text = "Opened HuggingFace token page - click 'Create token', copy it, then click Paste."
+    $TxtAuthStatus.Foreground = $bc.ConvertFromString("#B5AEBF")
+})
+$BtnPasteToken.Add_Click({
+    try {
+        $clip = [System.Windows.Clipboard]::GetText()
+        if ($clip) { $InHfToken.Text = $clip.Trim() }
+    } catch {}
+})
+$BtnVerifyToken.Add_Click({
+    $tok = $InHfToken.Text.Trim()
+    $BtnVerifyToken.IsEnabled = $false
+    $BtnVerifyToken.Content = "Checking..."
+    $TxtAuthStatus.Text = "Verifying HuggingFace access to MuScriptor/muscriptor-small..."
+    $TxtAuthStatus.Foreground = $bc.ConvertFromString("#F28FB1")
+    Send-WorkerJson @{ cmd = "set_hf_token"; token = $tok }
+})
 
 function Set-ProgressBar([double]$pct) {
     $clamped = [math]::Max(0.0, [math]::Min(100.0, $pct))
@@ -934,6 +1060,10 @@ $BtnGenerate.Add_Click({
     if (-not $script:WorkerReady) {
         $TxtProgStage.Text  = "Engine still starting..."
         $TxtProgDetail.Text = "Please wait a moment for Cadence to finish initializing."
+        return
+    }
+    if ($script:AuthChecked -and -not $script:AuthOk) {
+        Open-AuthModal "Complete this quick 20-second setup once to enable song analysis."
         return
     }
     Stop-AudioPreview
@@ -1140,12 +1270,53 @@ $timer.Add_Tick({
                     $TxtProgDetail.Text = $m.message
                     if ($m.ok) { $TxtProgStage.Text = "Imported!" }
                 }
+                "auth_status" {
+                    $script:AuthChecked = $true
+                    $script:AuthOk = [bool]$m.ok
+                    $BtnVerifyToken.IsEnabled = $true
+                    $BtnVerifyToken.Content = "Verify & Save"
+                    if ($script:AuthOk) {
+                        $BtnHfSetup.Visibility = "Collapsed"
+                        $TxtAuthStatus.Text = "Verified! Ready to generate 4K beatmaps."
+                        $TxtAuthStatus.Foreground = $bc.ConvertFromString("#34D399")
+                        if ($AuthModal.Visibility -eq "Visible") {
+                            $AuthModal.Visibility = "Collapsed"
+                            $TxtProgStage.Text  = "Ready"
+                            $TxtProgDetail.Text = "HuggingFace access verified - click Generate!"
+                        }
+                    } else {
+                        $BtnHfSetup.Visibility = "Visible"
+                        $BtnHfSetup.Content = if ($m.reason -eq "needs_license") { "Accept HF License" } else { "HF Setup" }
+                        if ($m.message) {
+                            $TxtAuthStatus.Text = $m.message
+                            $TxtAuthStatus.Foreground = $bc.ConvertFromString("#F6A4C2")
+                        }
+                        if (-not $script:IsGenerating -and $AuthModal.Visibility -ne "Visible") {
+                            $TxtProgDetail.Text = "First-time setup: click 'HF Setup' (or Generate) to link free HuggingFace access."
+                        }
+                    }
+                }
+                "auth_required" {
+                    $script:IsGenerating = $false
+                    $script:AuthChecked  = $true
+                    $script:AuthOk       = $false
+                    $BtnGenerate.IsEnabled = $true
+                    $BtnGenerate.Content = if ($script:GenMode -eq "mapset") { "Generate 4-Diff Mapset" } else { "Generate 4K Map" }
+                    $BtnVerifyToken.IsEnabled = $true
+                    $BtnVerifyToken.Content = "Verify & Save"
+                    $BtnHfSetup.Visibility = "Visible"
+                    $TxtProgStage.Text  = "One-time HuggingFace setup needed"
+                    $TxtProgDetail.Text = "Complete the quick 20-second setup popup to download Muscriptor."
+                    Set-ProgressBar 0
+                    Open-AuthModal $m.message
+                }
                 "error" {
                     $script:IsGenerating = $false
                     $BtnGenerate.IsEnabled = $true
                     $BtnGenerate.Content = if ($script:GenMode -eq "mapset") { "Generate 4-Diff Mapset" } else { "Generate 4K Map" }
                     $TxtProgStage.Text  = "Error (click Log)"
-                    $TxtProgDetail.Text = $m.message
+                    $cleanErr = ($m.message -replace "[\r\n]+", " ")
+                    $TxtProgDetail.Text = $cleanErr
                     Write-CadenceLog "WORKER ERROR: $($m.message) $($m.trace)"
                 }
             }

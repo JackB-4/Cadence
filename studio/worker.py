@@ -42,6 +42,30 @@ _PORTABLE_BIN = CADENCE_HOME / "bin"
 if _PORTABLE_BIN.exists():
     os.environ["PATH"] = str(_PORTABLE_BIN) + os.pathsep + os.environ.get("PATH", "")
 
+MUSCRIPTOR_REPO = "MuScriptor/muscriptor-small"
+CADENCE_HF_TOKEN_FILE = CACHE_DIR / "hf" / "token"
+
+
+def _bootstrap_hf_token() -> str | None:
+    """Load HF token from env, Cadence self-contained cache, or existing user HF CLI login."""
+    env_tok = (os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or "").strip()
+    if env_tok:
+        os.environ["HF_TOKEN"] = env_tok
+        return env_tok
+    for cand in (CADENCE_HF_TOKEN_FILE, Path.home() / ".cache" / "huggingface" / "token"):
+        try:
+            if cand.exists():
+                tok = cand.read_text(encoding="utf-8", errors="ignore").strip()
+                if tok:
+                    os.environ["HF_TOKEN"] = tok
+                    return tok
+        except Exception:
+            pass
+    return None
+
+
+_bootstrap_hf_token()
+
 
 def _log_worker_crash(context: str, exc: BaseException) -> None:
     tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
@@ -444,6 +468,107 @@ class CadenceWorker:
             res = {"ok": False, "message": f"Unknown game: {game}"}
         emit("import_result", game=g, **res)
 
+    def check_muscriptor_access(self, token: str | None = None) -> dict[str, Any]:
+        """Check whether MuScriptor/muscriptor-small is cached or accessible with the active HF token."""
+        from huggingface_hub import HfApi, hf_hub_download, try_to_load_from_cache
+        from huggingface_hub.errors import GatedRepoError, HfHubHTTPError, RepositoryNotFoundError
+
+        tok = (token if token is not None else _bootstrap_hf_token()) or None
+
+        # Already cached locally? Then no network or token check needed!
+        try:
+            for fname in ("model.safetensors", "muscriptor-small.safetensors", "config.json"):
+                cached = try_to_load_from_cache(repo_id=MUSCRIPTOR_REPO, filename=fname)
+                if isinstance(cached, str) and Path(cached).exists() and fname != "config.json":
+                    return {"ok": True, "reason": "cached", "has_token": bool(tok), "message": "Muscriptor ready (cached)"}
+        except Exception:
+            pass
+
+        if not tok:
+            return {
+                "ok": False,
+                "reason": "needs_token",
+                "has_token": False,
+                "message": "One-time free HuggingFace login needed for the Muscriptor audio encoder.",
+            }
+
+        try:
+            hf_hub_download(repo_id=MUSCRIPTOR_REPO, filename="config.json", token=tok)
+            return {"ok": True, "reason": "ok", "has_token": True, "message": "HuggingFace & Muscriptor access verified!"}
+        except (GatedRepoError, RepositoryNotFoundError):
+            return {
+                "ok": False,
+                "reason": "needs_license",
+                "has_token": True,
+                "message": "Token saved! Click Step 1 to accept the free Muscriptor license, then click Verify.",
+            }
+        except HfHubHTTPError as e:
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            if code == 401:
+                return {
+                    "ok": False,
+                    "reason": "invalid_token",
+                    "has_token": False,
+                    "message": "Invalid token — paste a HuggingFace Read token starting with hf_...",
+                }
+            if code == 403:
+                return {
+                    "ok": False,
+                    "reason": "needs_license",
+                    "has_token": True,
+                    "message": "Token works! Now click Step 1 to accept the free Muscriptor license, then click Verify.",
+                }
+            # Could be transient network error; check whoami only if needed
+            return {
+                "ok": False,
+                "reason": "network_error",
+                "has_token": bool(tok),
+                "message": f"Could not reach HuggingFace ({code or type(e).__name__}). Check internet and retry.",
+            }
+        except Exception as e:
+            # Verify token validity as fallback diagnostic
+            try:
+                HfApi().whoami(token=tok)
+            except Exception:
+                return {
+                    "ok": False,
+                    "reason": "invalid_token",
+                    "has_token": False,
+                    "message": f"Token check failed: {e}",
+                }
+            return {"ok": False, "reason": "network_error", "has_token": True, "message": str(e)}
+
+    def handle_set_hf_token(self, token_str: str) -> None:
+        from huggingface_hub import HfApi
+
+        tok = (token_str or "").strip()
+        if not tok:
+            # Re-verify using already-saved token (e.g., user just clicked "Agree" in browser!)
+            status = self.check_muscriptor_access()
+            emit("auth_status", **status)
+            return
+
+        # Verify token itself is valid before saving
+        try:
+            HfApi().whoami(token=tok)
+        except Exception:
+            emit(
+                "auth_status",
+                ok=False,
+                reason="invalid_token",
+                has_token=False,
+                message="That token wasn't accepted by HuggingFace. Create a Read token (starts with hf_...) and try again.",
+            )
+            return
+
+        # Save token cleanly inside Cadence's self-contained cache (removed on uninstall)
+        CADENCE_HF_TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        CADENCE_HF_TOKEN_FILE.write_text(tok, encoding="utf-8")
+        os.environ["HF_TOKEN"] = tok
+
+        status = self.check_muscriptor_access(token=tok)
+        emit("auth_status", **status)
+
     def run_loop(self) -> None:
         emit(
             "ready",
@@ -461,6 +586,13 @@ class CadenceWorker:
         else:
             emit("model_status", status="ready", pct=100.0, detail="Cadence 70M ready")
 
+        # Check Muscriptor gated-repo auth status cleanly on startup (zero terminal needed!)
+        try:
+            auth = self.check_muscriptor_access()
+            emit("auth_status", **auth)
+        except Exception:
+            pass
+
         for raw_line in sys.stdin:
             line = raw_line.strip()
             if not line:
@@ -476,8 +608,19 @@ class CadenceWorker:
                     self.handle_import(str(msg.get("game", "")), msg.get("path"))
                 elif cmd == "prefetch":
                     self.ensure_model_file()
+                elif cmd == "set_hf_token":
+                    self.handle_set_hf_token(str(msg.get("token", "")))
+                elif cmd == "check_auth":
+                    emit("auth_status", **self.check_muscriptor_access())
             except Exception as e:
-                emit("error", message=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-400:])
+                err_name = type(e).__name__
+                err_txt = str(e)
+                if "ModelDownloadError" in err_name or "MuScriptor/muscriptor-small" in err_txt or "GatedRepoError" in err_name:
+                    status = self.check_muscriptor_access()
+                    emit("auth_required", **status)
+                else:
+                    one_line = " ".join(err_txt.split())[:220]
+                    emit("error", message=f"{err_name}: {one_line}", trace=traceback.format_exc()[-400:])
 
 
 def main() -> None:
