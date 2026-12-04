@@ -23,16 +23,97 @@ public static class CadenceWin32 {
     [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
     [DllImport("user32.dll")]   public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("dwmapi.dll")]   public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern int SetCurrentProcessExplicitAppUserModelID(string AppID);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr LoadImage(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", EntryPoint = "SetClassLongPtr", SetLastError = true)]
+    private static extern IntPtr SetClassLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [DllImport("user32.dll", EntryPoint = "SetClassLong", SetLastError = true)]
+    private static extern uint SetClassLong32(IntPtr hWnd, int nIndex, uint dwNewLong);
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct PROPERTYKEY {
+        public Guid fmtid;
+        public uint pid;
+    }
+    [StructLayout(LayoutKind.Explicit)]
+    private struct PROPVARIANT {
+        [FieldOffset(0)] public ushort vt;
+        [FieldOffset(8)] public IntPtr ptr;
+    }
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore {
+        int GetCount(out uint cProps);
+        int GetAt(uint iProp, out PROPERTYKEY pkey);
+        int GetValue(ref PROPERTYKEY key, out PROPVARIANT pv);
+        int SetValue(ref PROPERTYKEY key, ref PROPVARIANT pv);
+        int Commit();
+    }
+    [DllImport("shell32.dll")]
+    private static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, out IPropertyStore propertyStore);
+    [DllImport("ole32.dll")]
+    private static extern int PropVariantClear(ref PROPVARIANT pvar);
+
+    private static void SetPropStr(IPropertyStore store, Guid fmtid, uint pid, string val) {
+        if (string.IsNullOrEmpty(val)) return;
+        var key = new PROPERTYKEY { fmtid = fmtid, pid = pid };
+        var pv = new PROPVARIANT { vt = 31 /* VT_LPWSTR */, ptr = Marshal.StringToCoTaskMemUni(val) };
+        try { store.SetValue(ref key, ref pv); }
+        finally { PropVariantClear(ref pv); }
+    }
+
+    public static void SetAppId(string appId) {
+        try { SetCurrentProcessExplicitAppUserModelID(appId); } catch {}
+    }
+
     public static void HideConsole() {
         IntPtr h = GetConsoleWindow();
         if (h != IntPtr.Zero) ShowWindow(h, 0);
     }
+
     public static void ApplyDarkDwm(IntPtr hwnd) {
         if (hwnd == IntPtr.Zero) return;
         int dark = 1;
         DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
         int round = 2; // DWMWCP_ROUND on Windows 11
         DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
+    }
+
+    public static void ApplyTaskbarBranding(IntPtr hwnd, string icoPath, string appId, string relaunchCmd, string displayName) {
+        if (hwnd == IntPtr.Zero) return;
+        try {
+            // 1. Force real Win32 ICON_BIG + ICON_SMALL + window class icon (overrides powershell.exe icon!)
+            if (!string.IsNullOrEmpty(icoPath) && File.Exists(icoPath)) {
+                const uint IMAGE_ICON = 1;
+                const uint LR_LOADFROMFILE = 0x0010;
+                const uint WM_SETICON = 0x0080;
+                IntPtr hBig = LoadImage(IntPtr.Zero, icoPath, IMAGE_ICON, 48, 48, LR_LOADFROMFILE);
+                IntPtr hSmall = LoadImage(IntPtr.Zero, icoPath, IMAGE_ICON, 16, 16, LR_LOADFROMFILE);
+                if (hBig != IntPtr.Zero) {
+                    SendMessage(hwnd, WM_SETICON, (IntPtr)1, hBig);
+                    if (IntPtr.Size == 8) SetClassLongPtr64(hwnd, -14, hBig); else SetClassLong32(hwnd, -14, (uint)hBig.ToInt32());
+                }
+                if (hSmall != IntPtr.Zero) {
+                    SendMessage(hwnd, WM_SETICON, (IntPtr)0, hSmall);
+                    if (IntPtr.Size == 8) SetClassLongPtr64(hwnd, -34, hSmall); else SetClassLong32(hwnd, -34, (uint)hSmall.ToInt32());
+                }
+            }
+            // 2. Stamp per-window AppUserModelID + Relaunch icon/name so taskbar never groups under PowerShell
+            Guid iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+            IPropertyStore store;
+            if (SHGetPropertyStoreForWindow(hwnd, ref iid, out store) == 0 && store != null) {
+                Guid aumidFmt = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+                SetPropStr(store, aumidFmt, 5, appId);                 // System.AppUserModel.ID
+                SetPropStr(store, aumidFmt, 2, relaunchCmd);           // System.AppUserModel.RelaunchCommand
+                SetPropStr(store, aumidFmt, 3, icoPath + ",0");        // System.AppUserModel.RelaunchIconResource
+                SetPropStr(store, aumidFmt, 4, displayName);           // System.AppUserModel.RelaunchDisplayNameResource
+                store.Commit();
+                Marshal.ReleaseComObject(store);
+            }
+        } catch {}
     }
 }
 
@@ -124,6 +205,7 @@ public sealed class CadenceWorkerHost {
     }
 }
 "@
+[CadenceWin32]::SetAppId("Cadence.BeatmapGenerator.App")
 [CadenceWin32]::HideConsole()
 
 # Resolve paths (works both from self-contained install and directly from repo)
@@ -724,17 +806,33 @@ $bc = New-Object System.Windows.Media.BrushConverter
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $window = [Windows.Markup.XamlReader]::Load($reader)
 
-# Apply Windows 11 DWM dark mode + rounded corners once HWND exists
+# Apply Windows 11 DWM dark mode, rounded corners, & standalone Cadence taskbar icon/AppID (never PowerShell icon!)
+$IconIco = Join-Path $AppDir "assets\cadence.ico"
+$VbsSelf = Join-Path $InstallDir "Cadence.vbs"
+$RelaunchCmd = if (Test-Path $VbsSelf) {
+    "`"$env:SystemRoot\System32\wscript.exe`" //B //Nologo `"$VbsSelf`" `"$($MyInvocation.MyCommand.Path)`" `"$InstallDir`""
+} else {
+    "`"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$($MyInvocation.MyCommand.Path)`" -InstallDir `"$InstallDir`""
+}
 $window.Add_SourceInitialized({
     $helper = New-Object System.Windows.Interop.WindowInteropHelper $window
     [CadenceWin32]::ApplyDarkDwm($helper.Handle)
+    [CadenceWin32]::ApplyTaskbarBranding($helper.Handle, $IconIco, "Cadence.BeatmapGenerator.App", $RelaunchCmd, "Cadence")
 })
 
 # Bind controls
 $ImgTitleLogo     = $window.FindName("ImgTitleLogo")
 $TitleBar         = $window.FindName("TitleBar")
 
-# Load V2 Cadence app icon for taskbar & title bar
+# Load V2 Cadence app icon for taskbar (.ico) & title bar (.png)
+if (Test-Path $IconIco) {
+    try {
+        $icoDec = [System.Windows.Media.Imaging.BitmapFrame]::Create([Uri]$IconIco)
+        $window.Icon = $icoDec
+    } catch {
+        Write-CadenceLog "ICO load warning: $($_.Exception.Message)"
+    }
+}
 $IconPng = Join-Path $AppDir "assets\cadence_icon_rounded.png"
 if (Test-Path $IconPng) {
     try {
@@ -744,7 +842,7 @@ if (Test-Path $IconPng) {
         $bmp.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
         $bmp.EndInit()
         $bmp.Freeze()
-        $window.Icon = $bmp
+        if (-not $window.Icon) { $window.Icon = $bmp }
         if ($ImgTitleLogo) { $ImgTitleLogo.Source = $bmp }
     } catch {
         Write-CadenceLog "Icon load warning: $($_.Exception.Message)"
